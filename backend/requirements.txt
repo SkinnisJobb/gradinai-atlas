@@ -2,8 +2,8 @@
 # superseding Dependabot #110/#119. fastapi 0.162 resolves starlette 1.x. The one break it
 # brought: `include_router` no longer copies routes onto the app, so `app.routes` holds one
 # `_IncludedRouter` per router; route-enumerating verifies read `route_table.live_routes`.
-fastapi==0.162.0
-uvicorn[standard]==0.54.0
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
 # Pinned here as well as in mcp/requirements.txt, at the SAME version: CI installs both
 # files into one environment (verify.yml, the mcp job), so two different pins would not
 # resolve. mcp==1.30.0 (TASK-1366) needs >=2.11 on Python 3.12 and >=2.12 on 3.14.
@@ -12,7 +12,7 @@ SQLAlchemy==2.1.8
 psycopg2-binary==2.9.13
 PyYAML==6.0.3
 jsonschema==4.26.0
-httpx==0.28.1
+httpx==0.29.0
 # Password verifier for the local-credential login (ADR 0025, TASK-965/966).
 # argon2id is the KDF; parameters are TASK-965's to measure on the server.
 # 25.1.0 ships an abi3 wheel (cp39-abi3, manylinux_2_28_x86_64) so the

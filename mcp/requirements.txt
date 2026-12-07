@@ -2,8 +2,8 @@
 # Pinned per ADR 0006. Versions aligned with the other MCP services this one was
 # modelled on, where the dependency is shared.
 
-fastapi==0.162.0
-uvicorn[standard]==0.54.0
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
 # The same pins as backend/requirements.txt (TASK-1361): CI installs both files into
 # one environment, so the two must agree. mcp 1.30.0 accepts this stack: it needs
 # starlette>=0.27 (>=0.48 on Python 3.14; fastapi 0.162 brings starlette 1.x),
@@ -31,4 +31,4 @@ pydantic==2.14.3
 mcp==1.30.0
 
 # HTTP client for the atlas-api backend (app/client.py, app/caller_auth.py).
-httpx==0.28.1
+httpx==0.29.0
