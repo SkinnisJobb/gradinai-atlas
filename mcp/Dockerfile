@@ -7,7 +7,7 @@
 # /licenses from the named build context `repo` (TASK-1483).
 
 # Pinned tag@digest (TASK-1365); digest bumped in LCM patch round 1 (2026-10-25): python 3.12.15, trixie.
-FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 AS base
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
 
 WORKDIR /app
 
@@ -57,7 +57,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # (/opt/app-root, first on PATH) with --require-hashes; every file group 0 and not
 # group-writable (the venv too), HOME=/home/atlas, numeric USER, the python HEALTHCHECK of
 # `hardened` (the image has no curl to need). Pinned tag@digest; Dependabot follows `9.8` (/mcp).
-FROM registry.access.redhat.com/ubi9/python-312-minimal:9.8@sha256:8050690d182d72dab87a932aed23f096fa48ecfe7ccf16958b6e06febe5eb2b8 AS hardened-ubi
+FROM registry.access.redhat.com/ubi9/python-312-minimal:9.9@sha256:991a86cce2521b609c0e5f887a3630ca0b1c61bf47e7fb49db37bb406c7b6a25 AS hardened-ubi
 USER 0
 WORKDIR /app
 COPY --from=base /app /app
