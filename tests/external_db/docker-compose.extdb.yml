@@ -16,7 +16,7 @@ name: atlas-extdb
 
 services:
   extdb:
-    image: postgres:16-trixie@sha256:933463a6c8eba2b9f5cd414138738cd8d5519cd2c471214c222652f547a66a32
+    image: postgres:16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       # The image's superuser password, read on first initialisation only. 0644 in the job's
       # 0700 directory: the entrypoint reads it after dropping to the `postgres` UID.

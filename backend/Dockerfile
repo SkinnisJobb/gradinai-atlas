@@ -12,7 +12,7 @@
 # and NOTICE in /licenses (TASK-1483), outside /app.
 
 # Pinned tag@digest (TASK-1365); digest bumped in LCM patch round 1 (2026-10-25): python 3.12.15, trixie.
-FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 AS base
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
 
 WORKDIR /app
 # The hashed lock (STORY-atlas-lcm-plan item 3), not requirements.txt: every package, the
@@ -110,7 +110,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # two references equal; verify_crunch_backup.py §A fails a change that moves only one.
 # /var/lib/atlas/backups exists in the image, group 0 and group-writable, so a named volume
 # mounted there starts with that ownership and any UID in group 0 can write it.
-FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:9cf8b511f0e9a2c209b61430fc139f1ab9c75edbb31fb1751db6617b246a897a AS pgclient
+FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgclient
 
 FROM hardened AS backup
 USER 0
@@ -141,7 +141,7 @@ USER 10001:0
 # Pinned tag@digest like every FROM (tools/ci/check_pins.py): `9.8` is the RHEL minor, which
 # Dependabot follows (the docker ecosystem watches /backend), refreshing the digest as Red Hat
 # rebuilds the image for each erratum.
-FROM registry.access.redhat.com/ubi9/python-312-minimal:9.8@sha256:8050690d182d72dab87a932aed23f096fa48ecfe7ccf16958b6e06febe5eb2b8 AS hardened-ubi
+FROM registry.access.redhat.com/ubi9/python-312-minimal:9.9@sha256:991a86cce2521b609c0e5f887a3630ca0b1c61bf47e7fb49db37bb406c7b6a25 AS hardened-ubi
 USER 0
 WORKDIR /app
 COPY --from=base /app /app
