@@ -15,7 +15,8 @@
 //   one small probe per selection decides, and an old server's 404 hides it.
 // - Configuration (STORY-atlas-config-panel) shows, read-only, to an instance
 //   owner on a node `/api/config` names as a part; nobody else asks for it.
-// The chosen tab is remembered per viewer.
+// The chosen tab is remembered per viewer. The head's "Delete…" opens
+// delete.js's confirmation dialog.
 
 import { fetchJSON } from "../../core/api.js";
 import { prefs } from "../../core/prefs.js";
@@ -31,6 +32,7 @@ import { renderLinks } from "./links.js";
 import { renderComments, probeComments } from "./comments.js";
 import { renderDecisions, probeDecisions, adrParam } from "./adrs.js";
 import { loadConfig, partOf, renderConfig } from "./config.js";
+import { openDeleteDialog } from "./delete.js";
 import { searchBox } from "../search.js";
 
 const TABS = /** @type {const} */ (["overview", "intent", "comments", "history", "docs", "links", "decisions", "config"]);
@@ -103,6 +105,12 @@ export function mountPanel(pane, store, ix) {
       pop.title = "Move this panel to its own window, e.g. on a second monitor";
       act.append(pop);
     }
+    // Delete (a quiet danger action): the dialog shows what goes with the node,
+    // refuses a node that still contains others, and the server decides the rest.
+    // Offered on a node the index does not hold too; the dialog reads its structure.
+    const del = button("Delete…", () => openDeleteDialog(store, ix, id), "linkbtn pdel-open");
+    del.title = "Delete this node and its links";
+    act.append(del);
     head.append(act);
     pane.append(head);
 
