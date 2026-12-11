@@ -174,6 +174,7 @@ ASSET_FILES = {
     "v2/views/graph/labels.js": "v2/views/graph/labels.js",
     "v2/views/graph/layout.js": "v2/views/graph/layout.js",
     "v2/views/panel/adrs.js": "v2/views/panel/adrs.js",
+    "v2/views/panel/binding.js": "v2/views/panel/binding.js",
     "v2/views/panel/comments.js": "v2/views/panel/comments.js",
     "v2/views/panel/config.js": "v2/views/panel/config.js",
     "v2/views/panel/docs.js": "v2/views/panel/docs.js",

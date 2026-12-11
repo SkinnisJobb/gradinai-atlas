@@ -16,6 +16,7 @@ import { md, runDiagrams } from "../../ui/md.js";
 import { setStatus, STATUS_CHOICES, patchWorkitem, fetchJSON, getAcceptanceProposal, decideAcceptanceProposal } from "../../core/api.js";
 import { acceptanceDiff, diffCounts, attestedLine } from "../../core/acceptance.js";
 import { toast } from "../../ui/toast.js";
+import { changeBinding } from "./binding.js";
 
 /** @param {HTMLElement} parent @param {string} [title] */
 export function section(parent, title) {
@@ -291,7 +292,8 @@ function assigneeControl(ctx, current) {
 /**
  * What it works on: the one world node it is bound to (ADR 0028 allows at most
  * one). A task with no binding of its own works on its epic's node, and the
- * empty choice says so.
+ * empty choice says so. Choosing a different node when it already has one
+ * removes the old binding, then writes the new one (`changeBinding`).
  * @param {any} ctx @param {any} full @param {string|null} effective
  */
 function bindingControl(ctx, full, effective) {
@@ -312,11 +314,13 @@ function bindingControl(ctx, full, effective) {
   sel.value = ownId || "";
   sel.addEventListener("change", () => {
     sel.disabled = true; err.textContent = "";
-    patchWorkitem(ctx.id, { binding: sel.value || null }).then(() => {
+    // The API refuses a second binding (409 binding_exists), so a change is
+    // remove-then-set with a rollback; see ./binding.js (TASK-1508).
+    changeBinding((fields) => patchWorkitem(ctx.id, fields), ownId, sel.value || null).then(() => {
       toast(`${ctx.id}: ${sel.value ? "now works on " + (ctx.ix.byId.get(sel.value)?.name || sel.value) : "binding removed"}`);
       ctx.store.set({ stale: Date.now() });
     }).catch((e) => {
-      sel.disabled = false; sel.value = ownId || "";
+      sel.disabled = false; sel.value = e && e.unbound ? "" : ownId || "";
       err.textContent = (e && e.message) || "Could not change what this works on.";
     });
   });
