@@ -38,7 +38,7 @@ TMP=$(mktemp -d)
 P=atlas-tlsfront-$$-$RANDOM
 PUB=  # host port of the public door (container :8443), set by start_front
 INT=  # host port of the internal door (container :9443), set by start_front
-PY_IMAGE="python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54"  # = backend/Dockerfile
+PY_IMAGE="python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"  # = backend/Dockerfile
 fail=0
 
 cleanup() {

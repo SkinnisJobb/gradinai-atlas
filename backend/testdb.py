@@ -59,7 +59,7 @@ POSTGRES_IMAGE = "postgres:16-alpine"
 # deploy/postgres/pgvector.Dockerfile (which deploy/oss and deploy/retrieval.override.yml build),
 # pulled as-is: the gosu shim that Dockerfile adds changes nothing a test can observe.
 PGVECTOR_IMAGE = ("pgvector/pgvector:0.8.7-pg16-trixie@sha256:"
-                  "9cf8b511f0e9a2c209b61430fc139f1ab9c75edbb31fb1751db6617b246a897a")
+                  "c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8")
 POSTGRES_PASSWORD = "test"
 POSTGRES_DB = "atlas_test"
 STARTUP_TIMEOUT_S = 30
