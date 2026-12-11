@@ -2,34 +2,794 @@
   "//": "Fixable critical/high SCA findings accepted FOR A LIMITED TIME (tools/ci/sca_gate.py). Each entry: id, pkg, in (the artefacts it holds for, named as their report files: see sca_gate.py's docstring), until (YYYY-MM-DD, at most 30 days out), reason. After `until` the finding fails the sbom-sca job again. The same finding in an artefact not in `in` fails, and an entry that matches no finding fails as stale. Triage rules: SECURITY.md.",
   "accepted": [
     {
-      "id": "CVE-2026-85091",
-      "pkg": "zlib1g",
-      "until": "2026-11-24",
+      "id": "CVE-2026-107364",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-mcp",
-        "atlas-postgres",
-        "atlas-postgres-pgvector",
-        "atlas-api-hardened",
-        "atlas-mcp-hardened"
+        "atlas-postgres-pgvector"
       ],
-      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-11-10, the newest digest of each still ships zlib1g 1:1.3.dfsg+really1.3.1-1+b1, so no fixed base image exists yet; the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI-based and do not carry it. zlib gz_vacate() heap overflow (gz* file API)."
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
     },
     {
-      "id": "CVE-2026-76844",
-      "pkg": "zlib1g",
-      "until": "2026-11-24",
+      "id": "CVE-2026-107364",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-107364",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-107364",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-107494",
+      "pkg": "libcrypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships libcrypto3; the fix (3.5.10-r0) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-107494",
+      "pkg": "libssl3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships libssl3; the fix (3.5.10-r0) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-107494",
+      "pkg": "libssl3t64",
+      "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
         "atlas-api",
         "atlas-mcp",
         "atlas-postgres",
-        "atlas-postgres-pgvector",
-        "atlas-api-hardened",
-        "atlas-mcp-hardened"
+        "atlas-postgres-pgvector"
       ],
-      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-11-10, the newest digest of each still ships zlib1g 1:1.3.dfsg+really1.3.1-1+b1, so no fixed base image exists yet; the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI-based and do not carry it. Trivy maps this id to zlib1g though its title is a webpack-dev-middleware path traversal (no webpack in these images); fixed by the same zlib1g deb13u1."
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libssl3t64; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-107494",
+      "pkg": "openssl",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-107494",
+      "pkg": "openssl-provider-legacy",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl-provider-legacy; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112315",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112315",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112315",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112315",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112316",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112316",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112316",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112316",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112317",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112317",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112317",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112317",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112318",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112318",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112318",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112318",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112319",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112319",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112319",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112319",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112320",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112320",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112320",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112320",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112321",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112321",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112321",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112321",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112322",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112322",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112322",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112322",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112323",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112323",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112323",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-112323",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-118380",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-118380",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-118380",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-118380",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-119079",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-119079",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-119079",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-119079",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-124709",
+      "pkg": "libcrypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships libcrypto3; the fix (3.5.9-r2) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-124709",
+      "pkg": "libssl3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships libssl3; the fix (3.5.9-r2) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-124709",
+      "pkg": "libssl3t64",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libssl3t64; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-124709",
+      "pkg": "openssl",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-124709",
+      "pkg": "openssl-provider-legacy",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl-provider-legacy; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-124851",
+      "pkg": "libzstd1",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libzstd1; the fix (1.5.7+dfsg-1+deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-124851",
+      "pkg": "zstd",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable zstd; the fix (1.5.7+dfsg-1+deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "libc-bin",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc-bin; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "libc-l10n",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc-l10n; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "libc6",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-api",
+        "atlas-mcp",
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc6; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "locales",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres",
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable locales; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-140044",
+      "pkg": "busybox",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships busybox; the fix (1.37.0-r32) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-140044",
+      "pkg": "busybox-binsh",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships busybox-binsh; the fix (1.37.0-r32) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-140044",
+      "pkg": "ssl_client",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships ssl_client; the fix (1.37.0-r32) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-71199",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71199",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71199",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71199",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71200",
+      "pkg": "libgssapi-krb5-2",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libgssapi-krb5-2 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71200",
+      "pkg": "libk5crypto3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libk5crypto3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71200",
+      "pkg": "libkrb5-3",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5-3 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-71200",
+      "pkg": "libkrb5support0",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships libkrb5support0 (fixed in 1.21.3-5+deb13u2); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-85091",
+      "pkg": "zlib1g",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-11, its newest digest is older than postgres:16-trixie and still ships zlib1g (fixed in 1:1.3.dfsg+really1.3.1-1+deb13u1); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
     }
   ]
 }
