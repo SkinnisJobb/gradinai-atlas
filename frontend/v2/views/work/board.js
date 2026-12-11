@@ -57,6 +57,13 @@ export function mountBoard(pane, store, ix) {
     prefs.remember("work.epic", B.epic); prefs.remember("work.fold", [...B.fold]);
   };
   const byId = (/** @type {string} */ id) => /** @type {import("../../core/graph-model.js").GNode} */ (ix.byId.get(id));
+  // The column heads stick under the board's head bar at `--bh`, its height. That height changes
+  // without a render: a narrower pane or window wraps the tools onto more rows. Measured only at
+  // render, a stale `--bh` left the column heads stuck at the old offset, behind or above the
+  // bar. So the bar is observed and `--bh` follows it on every size change.
+  const headSize = typeof ResizeObserver === "function"
+    ? new ResizeObserver((entries) => { for (const e of entries) pane.style.setProperty("--bh", /** @type {HTMLElement} */ (e.target).offsetHeight + "px"); })
+    : null;
 
   /** A chip naming the world node a card belongs to; clicking it selects that node. @param {string|null} nodeId */
   function nodeChip(nodeId) {
@@ -196,6 +203,7 @@ export function mountBoard(pane, store, ix) {
       pane.append(el("div", "empty bempty", "No work matches here. Try Everyone, a longer done window, or a node higher up."));
     } else if (B.view === "board") kanban(items); else if (B.view === "epics") epicCards(items); else backlog(items);
     pane.style.setProperty("--bh", hd.offsetHeight + "px");
+    if (headSize) { headSize.disconnect(); headSize.observe(hd); }
     pane.scrollTop = keepScroll; pane.scrollLeft = keepScrollX;
     if (hadFocus) { const n = document.getElementById("boardSearch"); if (n) n.focus(); }
     lightCards();
