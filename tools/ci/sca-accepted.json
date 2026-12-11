@@ -68,7 +68,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -81,7 +84,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -94,7 +100,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -567,7 +576,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -580,7 +592,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -593,7 +608,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -606,7 +624,9 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -630,7 +650,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
@@ -654,7 +677,10 @@
       "severity": "HIGH",
       "in": [
         "atlas-api",
+        "atlas-api-hardened",
+        "atlas-backup",
         "atlas-mcp",
+        "atlas-mcp-hardened",
         "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
