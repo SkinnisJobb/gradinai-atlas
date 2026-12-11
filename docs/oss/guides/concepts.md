@@ -225,6 +225,12 @@ never returned, never counted and never used as a path to reach another node.
   panel** that shows one node's text, documents, intents, acceptance criteria and links. The
   colours, rings and badges are the attention signals described above. The previous board stays
   available, frozen, at `/board/legacy`.
+- **Deleting from the board.** The node panel's *Delete…* link opens a confirmation that names the
+  node and how many links go with it. A node that still contains others (a world node with
+  children, an epic with stories) is refused, with its children listed, until they are moved or
+  deleted. Anything else is deleted together with its links, a workitem's `works_on` binding
+  included, through `DELETE /api/node/{id}?cascade=1`: the same visibility check, project roles
+  and audit log apply as for any other delete, and a refusal is shown in the server's words.
 - **`/docs`** is the install's own handbook, served as a static site. Every install has an
   `atlas-system` node with one child per part (`atlas-api`, `atlas-mcp`, the database, the
   gateway, search, retrieval), and the handbook is those nodes' documents. The same text appears

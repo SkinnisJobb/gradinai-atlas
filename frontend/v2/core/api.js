@@ -82,7 +82,9 @@ export async function sendJSON(method, url, payload) {
     if (!navigated) { navigated = true; location.replace(authDestination(body, location.pathname + location.search)); }
     throw new Error("Your session has ended.");
   }
-  if (!r.ok) throw new Error(body.detail || body.error || "HTTP " + r.status);
+  // `status` rides on the error so a caller can say what kind of refusal it
+  // was (views/panel/delete-model.js); the message stays the API's own words.
+  if (!r.ok) throw Object.assign(new Error(body.detail || body.error || "HTTP " + r.status), { status: r.status });
   return body;
 }
 

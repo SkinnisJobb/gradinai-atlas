@@ -166,3 +166,29 @@ details.docrow[open] > summary { border-bottom: 1px solid var(--line); padding-b
 .comment-new, .comment-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-top: 10px; }
 .comment-text { flex-basis: 100%; min-height: calc(70px * var(--ui-scale)); resize: vertical; font-family: inherit; box-sizing: border-box; }
 .comment-new .err, .comment-edit .err { flex-basis: 100%; }
+
+/* ---- Delete… (views/panel/delete.js). The modal chrome is the Settings
+   overlay's (overlays.css); only what it lacks is here. The action in the head
+   is quiet on purpose: faint until hovered, pushed to the end of the row. */
+.pactions .pdel-open { margin-left: auto; align-self: center; color: var(--ink-faint); }
+.pactions .pdel-open:hover { color: var(--att-red); }
+.pdel { z-index: 210; }
+.pdel-sheet { width: min(520px, 100%); }
+.pdel-body, .pdel-rest { display: grid; gap: 12px; }
+.pdel-body { padding-top: 16px; }
+.pdel-node { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.pdel-name { font-size: calc(15px * var(--ui-scale)); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.pdel-text { margin: 0; font-size: calc(13px * var(--ui-scale)); color: var(--ink-soft); line-height: 1.5; }
+.pdel-kids { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: calc(13px * var(--ui-scale)); }
+.pdel-kids .linkbtn { font-size: calc(13px * var(--ui-scale)); }
+.pdel-ktype { font-size: calc(10px * var(--ui-scale)); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); margin-right: 8px; }
+.pdel-more { color: var(--ink-faint); list-style: none; margin-left: -18px; }
+.pdel-err { margin: 0; font-size: calc(12.5px * var(--ui-scale)); color: var(--att-red); line-height: 1.5; }
+.pdel-err:empty { display: none; }
+.pdel-btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.btn.pdel-go { background: var(--att-red); border-color: var(--att-red); color: #fff; font-weight: 600; }
+.btn.pdel-go:hover { filter: brightness(1.08); }
+@media (max-width: 760px) {
+  .pdel-sheet { width: 100%; }
+  .pdel-btns .btn { flex: 1 1 auto; padding-top: 10px; padding-bottom: 10px; }
+}

@@ -176,6 +176,8 @@ ASSET_FILES = {
     "v2/views/panel/adrs.js": "v2/views/panel/adrs.js",
     "v2/views/panel/comments.js": "v2/views/panel/comments.js",
     "v2/views/panel/config.js": "v2/views/panel/config.js",
+    "v2/views/panel/delete.js": "v2/views/panel/delete.js",
+    "v2/views/panel/delete-model.js": "v2/views/panel/delete-model.js",
     "v2/views/panel/docs.js": "v2/views/panel/docs.js",
     "v2/views/panel/history.js": "v2/views/panel/history.js",
     "v2/views/panel/intent.js": "v2/views/panel/intent.js",
