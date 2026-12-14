@@ -31,7 +31,7 @@
 # group-writable, and the ARO manifests mount an emptyDir on each so the root filesystem can be
 # read-only. HOME=/tmp for anything else that looks for one. No HEALTHCHECK: Kubernetes probes
 # the pod, and Docker's HEALTHCHECK is not used there.
-FROM registry.access.redhat.com/ubi9/go-toolset:1.26@sha256:0e3894cea4fc077084245e8aa2befc8a7d91a4f60fbf850f0b5b555cbe62ee26 AS builder
+FROM registry.access.redhat.com/ubi9/go-toolset:1.27@sha256:c789b3c990cffaea55fed05bbcbb878d678d59cb3cb0c2e679c7e39430add291 AS builder
 ARG CADDY_VERSION=v2.11.9
 ARG XCADDY_VERSION=v0.4.7
 ENV CGO_ENABLED=0
