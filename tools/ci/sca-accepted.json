@@ -67,12 +67,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libssl3t64; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -83,12 +77,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -99,12 +87,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl-provider-legacy; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -575,12 +557,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libssl3t64; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -591,12 +567,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -607,12 +577,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl-provider-legacy; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -623,11 +587,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libzstd1; the fix (1.5.7+dfsg-1+deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -638,7 +597,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable zstd; the fix (1.5.7+dfsg-1+deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -649,12 +607,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc-bin; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -665,7 +617,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc-l10n; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -676,12 +627,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-api",
-        "atlas-api-hardened",
-        "atlas-backup",
-        "atlas-mcp",
-        "atlas-mcp-hardened",
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable libc6; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
@@ -692,7 +637,6 @@
       "until": "2027-01-10",
       "severity": "HIGH",
       "in": [
-        "atlas-postgres",
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable locales; the fix (2.41-12+deb13u6) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
