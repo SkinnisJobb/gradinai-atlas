@@ -582,6 +582,36 @@
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable openssl-provider-legacy; the fix (3.5.10-1~deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
     },
     {
+      "id": "CVE-2026-124747",
+      "pkg": "busybox",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships busybox; the fix (1.37.0-r35) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-124747",
+      "pkg": "busybox-binsh",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships busybox-binsh; the fix (1.37.0-r35) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-124747",
+      "pkg": "ssl_client",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships ssl_client; the fix (1.37.0-r35) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
       "id": "CVE-2026-124851",
       "pkg": "libzstd1",
       "until": "2027-01-10",
@@ -600,6 +630,36 @@
         "atlas-postgres-pgvector"
       ],
       "reason": "Debian trixie base images (python:3.12-slim, postgres:16-trixie, pgvector 0.8.7-pg16-trixie): checked 2026-12-11, the newest digest of each (pinned in this repo) still ships the vulnerable zstd; the fix (1.5.7+dfsg-1+deb13u1) is in the Debian archive but in no published base image yet, and the build stays offline (no apt upgrade). The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "glibc-2.44",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships glibc-2.44 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "glibc-2.44-locale-posix",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships glibc-2.44-locale-posix 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
+    },
+    {
+      "id": "CVE-2026-136270",
+      "pkg": "ld-linux-2.44",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships ld-linux-2.44 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
     },
     {
       "id": "CVE-2026-136270",
@@ -670,6 +730,86 @@
         "atlas-caddy"
       ],
       "reason": "caddy:2.11.9 (Alpine): checked 2026-12-11, its newest digest still ships ssl_client; the fix (1.37.0-r32) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-146838",
+      "pkg": "glibc-2.44",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships glibc-2.44 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
+    },
+    {
+      "id": "CVE-2026-146838",
+      "pkg": "glibc-2.44-locale-posix",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships glibc-2.44-locale-posix 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
+    },
+    {
+      "id": "CVE-2026-146838",
+      "pkg": "ld-linux-2.44",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "agentgateway-v1.7.0"
+      ],
+      "reason": "agentgateway v1.7.0 (optional component): checked 2026-12-23, the image ships ld-linux-2.44 2.44-r10 (fixed in 2.44-r34) and release 1.8.1 does not have the fix either. The OpenShift (ARO) images do not carry it."
+    },
+    {
+      "id": "CVE-2026-150246",
+      "pkg": "login.defs",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-23, its newest digest still ships login.defs (fixed in 1:4.17.5-0+deb13u1); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-150246",
+      "pkg": "passwd",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-postgres-pgvector"
+      ],
+      "reason": "pgvector/pgvector:0.8.7-pg16-trixie: checked 2026-12-23, its newest digest still ships passwd (fixed in 1:4.17.5-0+deb13u1); no newer pgvector digest exists and the build stays offline. The OpenShift (ARO) images are UBI 9.9 and do not carry it."
+    },
+    {
+      "id": "CVE-2026-38754",
+      "pkg": "busybox",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships busybox; the fix (1.37.0-r33) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-38754",
+      "pkg": "busybox-binsh",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships busybox-binsh; the fix (1.37.0-r33) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
+    },
+    {
+      "id": "CVE-2026-38754",
+      "pkg": "ssl_client",
+      "until": "2027-01-10",
+      "severity": "HIGH",
+      "in": [
+        "atlas-caddy"
+      ],
+      "reason": "caddy:2.11.9 (Alpine): checked 2026-12-23, its newest digest still ships ssl_client; the fix (1.37.0-r33) is in Alpine but in no published caddy digest yet, and the build stays offline (no apk upgrade). The OpenShift (ARO) Caddy is UBI 9.9 and does not carry it."
     },
     {
       "id": "CVE-2026-71199",
