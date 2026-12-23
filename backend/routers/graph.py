@@ -449,7 +449,7 @@ def _graph_tree_node(nid: str, kids_of: dict[str, list[str]],
 
 
 @router.get("/api/graph/tree")
-def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse:
+def graph_tree(request: Request, include_prose: int = 0, prose: str | None = None) -> JSONResponse:
     """`contains`-only projection of the node/edge store as a tree (roots = nodes
     with no incoming `contains` edge).
 
@@ -494,11 +494,13 @@ def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse
         counts = attention_derive(s, visible_ids=visible_ids)
         loads = attention_work_load(s, visible_ids=visible_ids)
         roots = sorted(nid for nid in nodes if nid not in has_parent)
-        return JSONResponse({
+        out = {
             "roots": [_graph_tree_node(r, kids_of, nodes, counts, set(), loads,
                                         bool(include_prose), _assignee_map(s), prose)
                       for r in roots]
-        })
+        }
+        audit_log.record_read(request, "GET /api/graph/tree", audit_log.tree_ids(out["roots"]))
+        return JSONResponse(out)
 
 
 @router.get("/api/graph/outline")
