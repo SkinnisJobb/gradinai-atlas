@@ -25,9 +25,10 @@ set before `app` is imported, as a deployment would.
   C. SHARED BY DEFAULT IS TODAY'S REACH (board criterion 4). With every other
      setting at its default (`shared`, `editor`, implicit owner), RBAC on gives
      every principal of today's model exactly the visible set it has today
-     (against the frozen oracle), and the same write reach; the one expected
-     difference (ADR 0041 Adoption §3) is DELETE, which now needs `maintainer`,
-     and is printed rather than hidden.
+     (against the frozen oracle), and the same write reach; the two expected
+     differences are DELETE, which now needs `maintainer` (ADR 0041 Adoption
+     §3), and a grant on a LINKED agent that its person does not hold, which
+     adds nothing (rbac.py header §4). Both are asserted rather than hidden.
 
     python verify_project_isolation.py
 """
@@ -222,6 +223,12 @@ def section_c() -> None:
             # The isolation fixture above lives in the same database: its two
             # PRIVATE-by-binding projects are out of scope for this comparison.
             scope = {i for i in all_ids if not i.startswith("iso-") and not i.startswith("TASK-")}
+            if name.startswith("alice-bot"):
+                # Granted to the agent and not to Alice: today's reach, not RBAC's.
+                own = {"t-other-private", "t-other-cap"}
+                check(f"{name}: a grant its person does not hold adds nothing",
+                      own <= norm(want) and not own & norm(got), str(sorted(own & norm(got))))
+                scope -= own
             check(f"{name}: visible set equals today's", norm(got) & scope == norm(want) & scope,
                   f"diff {sorted((norm(got) ^ norm(want)) & scope)[:6]}")
         alice = principals["alice"]

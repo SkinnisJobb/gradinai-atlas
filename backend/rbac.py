@@ -34,12 +34,19 @@ THE MODEL, in the order a request meets it:
      `ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER` is on (the default, §8).
 
   4. AN AGENT (§4, ADR 0034) inherits its PERSON's direct and group bindings and
-     grants, plus its own direct bindings and grants, and NEVER the person's
-     instance role: the role is read off `Principal.is_owner`, which is the
-     bot's own (always member). Its token's scopes cap the role:
-     read -> viewer, write -> editor, admin -> maintainer. No token exercises
-     owner. Effective = min(cap, inherited role), per project, per request. An
-     unlinked agent has its own bindings only, and no group membership at all.
+     grants, and NEVER the person's instance role: the role is read off
+     `Principal.is_owner`, which is the bot's own (always member). Its token's
+     scopes cap the role: read -> viewer, write -> editor, admin -> maintainer.
+     No token exercises owner. Effective = min(cap, person's role), per project,
+     per request.
+     A LINKED AGENT NEVER EXCEEDS ITS PERSON, so a binding or grant on the agent
+     itself adds nothing: the person holds that role already, or the agent may
+     not have it (and it does not narrow either; the token's scope does that).
+     The one exception is a person who is implicitly `owner` everywhere (§3):
+     the agent does not inherit that, so its own bindings and grants say which
+     private projects it works in, always within what the person holds. They stop
+     counting the moment the person is no longer an instance owner.
+     An unlinked agent has its own bindings only, and no group membership at all.
 
   5. VISIBILITY with RBAC on = at least `viewer` on every project of the node,
      AND today's narrowing walk over the private marks that are NOT project
@@ -225,6 +232,18 @@ class Reach:
         return role
 
 
+def _implicit_owner_everywhere(s: Session, person_id: str) -> bool:
+    """Whether the PERSON behind an agent is `owner` on every project right now
+    (§3's last paragraph). Read to decide whether the agent's own rows may count
+    (`reach_of`), never handed to the agent: ADR 0034, role is not inherited. An
+    id that resolves to no active person answers False."""
+    if not SETTINGS.instance_admin_implicit_project_owner:
+        return False
+    person = s.get(models_auth.AuthUser, person_id)
+    return (person is not None and not person.is_service and person.disabled_at is None
+            and models_auth.resolve_role(person.role) == models_auth.ROLE_OWNER)
+
+
 def reach_of(s: Session, principal) -> Reach:
     if principal is None:
         return Reach(nobody=True)
@@ -233,8 +252,12 @@ def reach_of(s: Session, principal) -> Reach:
             and SETTINGS.instance_admin_implicit_project_owner):
         return Reach(unrestricted=True)
 
-    holders = [uid for uid in (principal.user_id,
-                               principal.person_user_id if agent else None) if uid]
+    # Whose rows count. A linked agent holds its PERSON's, so it can never exceed
+    # them; its own count too only while the person holds every project anyway
+    # (header §4). An unlinked agent has no person to be measured against.
+    person_id = principal.person_user_id if agent else None
+    own_rows_count = not person_id or _implicit_owner_everywhere(s, person_id)
+    holders = [uid for uid in (principal.user_id if own_rows_count else None, person_id) if uid]
     # Groups: a person's own; an agent's PERSON's, never the bot's own (§4: an
     # unlinked bot has its direct bindings only).
     group_holder = principal.person_user_id if agent else principal.user_id
