@@ -15,6 +15,7 @@ from deps import (
     record_graph_event,
     EDGE_FAMILY_RULES,
     _check_family,
+    _refuse_contains_loop,
     _refuse_second_binding,
     EdgeDelete,
     _visible_node_ids,
@@ -75,6 +76,11 @@ def create_edge(body: EdgeWrite, request: Request) -> JSONResponse:
         # ingest already refuses.
         if body.edge_type == "works_on":
             refuse = _refuse_second_binding(s, body.src)
+            if refuse is not None:
+                return refuse
+
+        if body.edge_type == "contains":
+            refuse = _refuse_contains_loop(s, body.src, body.dst)
             if refuse is not None:
                 return refuse
 

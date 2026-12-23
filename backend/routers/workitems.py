@@ -35,6 +35,7 @@ from deps import (
     EDGE_FAMILY_RULES,
     _check_family,
     _existing_binding,
+    _refuse_contains_loop,
     _refuse_second_binding,
     _attribute_validation_response,
     _acceptance_list,
@@ -1496,6 +1497,13 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
                 new_binding_node.id if new_binding_node is not None else None], rbac.EDITOR)
         if refused is not None:
             return refused
+
+        # `_check_work_parent` above already answers 400 for a loop it can see. This is the rule
+        # every `contains` writer shares, and its lock covers two moves made at the same time.
+        if new_parent_node is not None:
+            refused = _refuse_contains_loop(s, new_parent_node.id, workitem_id)
+            if refused is not None:
+                return refused
 
         # -- was this row reconciled from a file BEFORE this edit? captured --
         # -- before the flip below, same as edit_node ------------------------
