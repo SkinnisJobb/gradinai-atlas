@@ -448,6 +448,10 @@ def _update_work_impl(
     binding_edges_removed = None
     if set_binding:
         patch["binding"] = binding
+        if binding is not None and before is not None and before["binding"]:
+            # set_binding=true asks for a wholesale replace; atlas-api refuses a second
+            # binding (409 `binding_exists`) unless the request says so too.
+            patch["replace_binding"] = True
         if binding is None and before is not None:
             binding_edges_removed = len(before["binding"])
 

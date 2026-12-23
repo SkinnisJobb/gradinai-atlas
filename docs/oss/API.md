@@ -1778,6 +1778,7 @@ Every field `WorkitemWrite` accepts, optional, `exclude_unset` — same contract
 | `owner` | string or null | no |  |  |
 | `parent` | string or null | no |  |  |
 | `priority` | string or null | no |  |  |
+| `replace_binding` | boolean | no | `false` |  |
 | `result` | string or null | no |  |  |
 | `status` | string or null | no |  |  |
 | `summary` | string or null | no |  |  |

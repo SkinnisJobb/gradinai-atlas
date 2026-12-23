@@ -59,6 +59,10 @@ THE MODEL, in the order a request meets it:
      (`root_creator`). Without this, the work install (private by default, no
      implicit instance owner) answered 201 and then 404 on the next read: the
      root was its own private project and nobody held a role on it.
+     AN EDIT CAN MAKE A ROOT TOO (the last parent or binding is removed, a node
+     is retyped `project`), and the same rule holds: `deps._keep_reachable` binds
+     the acting person, and refuses an edit that would leave a node in a project
+     where no person holds a role (`unheld`).
 """
 from __future__ import annotations
 
@@ -414,6 +418,30 @@ def _no_creator(node_id: str, reason: str, detail: str) -> JSONResponse:
         "project": node_id,
         "role": None,
     }, status_code=403)
+
+
+def unheld(s: Session, candidates: Iterable[str]) -> set[str]:
+    """Those of the project ids `candidates` on which no active PERSON holds a
+    role, by any of the ways in header §3. An agent's own binding does not count:
+    nobody signs in as one, so it cannot hand the project on."""
+    ids = set(candidates)
+    if not ids or SETTINGS.instance_admin_implicit_project_owner:
+        return set()
+    marks = _visibility_marks(s)
+    ids = {pid for pid in ids if not project_is_shared(pid, marks)}
+    if not ids:
+        return set()
+    U, B, M, G = (models_auth.AuthUser, models_auth.ProjectRoleBinding,
+                  models_auth.AuthGroupMember, models_auth.NodeGrant)
+    people = select(U.id).where(U.is_service.is_(False), U.disabled_at.is_(None))
+    held = set(s.scalars(select(B.project_id).where(
+        B.project_id.in_(ids), B.role.in_(PROJECT_ROLES),
+        or_((B.principal_kind == models_auth.PRINCIPAL_USER) & B.principal_id.in_(people),
+            (B.principal_kind == models_auth.PRINCIPAL_GROUP) & B.principal_id.in_(
+                select(M.group_id).where(M.user_id.in_(people)))))).all())
+    held |= set(s.scalars(select(G.node_id).where(
+        G.node_id.in_(ids), G.user_id.in_(people))).all())
+    return ids - held
 
 
 def role_on_project(s: Session, principal, project_id: str) -> Optional[str]:

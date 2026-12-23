@@ -19,6 +19,8 @@ from deps import (
     EdgeDelete,
     _visible_node_ids,
     _require_project_role,
+    _projects_before,
+    _keep_reachable,
 )
 import rbac
 
@@ -127,8 +129,12 @@ def delete_edge(edge_id: int, request: Request, body: EdgeDelete = EdgeDelete())
         record_graph_event(s, "edge.delete", entity_type="edge", entity_id=e.id,
                            node_id=e.src, related_node_id=e.dst,
                            detail={"src": e.src, "dst": e.dst, "edge_type": e.edge_type})
+        projects_before = _projects_before(s)
         s.delete(e)
         s.flush()
+        refused = _keep_reachable(s, projects_before, request)
+        if refused is not None:
+            return refused
 
         recompute_derived(s)
         return JSONResponse({"deleted": edge_id})

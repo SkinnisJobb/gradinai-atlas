@@ -718,7 +718,8 @@ def list_projects() -> JSONResponse:
     then is people only (the same disclosure as `GET /api/people`). Anyone else
     gets the owner-only 403. A project is what `rbac.project_map` says one is: a
     `project` node, or a root of another type; work-item roots are listed only
-    when something is already bound to them."""
+    when something is already bound to them, or, for an instance owner with RBAC
+    on, when no person holds a role on them: they can then be given one."""
     principal = auth.current_principal.get()
     with session() as s:
         is_admin = principal is not None and principal.is_owner
@@ -735,12 +736,13 @@ def list_projects() -> JSONResponse:
         fam_of = {nt.id: nt.family for nt in s.scalars(select(models_graph.NodeType)).all()}
         marks = {r.node_id: r.visibility for r in s.scalars(select(models_auth.NodeVisibility)).all()}
         nodes = {n.id: n for n in s.scalars(select(GraphNode).where(GraphNode.id.in_(pids))).all()} if pids else {}
+        unheld = rbac.unheld(s, pids) if rbac.enabled() and _is_instance_admin(principal) else set()
         projects = []
         for pid in sorted(pids):
             n = nodes.get(pid)
             if n is None:
                 continue
-            if fam_of.get(n.type) == "workitem" and pid not in bound:
+            if fam_of.get(n.type) == "workitem" and pid not in bound and pid not in unheld:
                 continue
             grantable = _administrable_role(s, principal, pid)
             if grantable is None:

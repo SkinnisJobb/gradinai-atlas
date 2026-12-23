@@ -5,7 +5,8 @@ package. What atlas-api does with the requests -- the rail, the attested write
 and the proposal routes -- is proven against a real Postgres, in CI, by
 backend/verify_acceptance_approval.py and backend/verify_loop_rails.py. This
 script proves only what the facade SENDS, and what it refuses locally -- and,
-since TASK-1355, that `parent` is passed through for a reparent.
+since TASK-1355, that `parent` is passed through for a reparent, and that
+set_binding=True asks atlas-api to replace the binding the item has.
 
     python mcp/verify_update_work_acceptance.py      # needs only httpx installed
 """
@@ -21,6 +22,7 @@ from app.descriptions import DESCRIPTIONS  # noqa: E402
 class RecordingClient:
     def __init__(self):
         self.calls = []
+        self.bindings = []
 
     def _rec(self, method, path, json=None, params=None):
         if path == "/api/vocabulary":  # TASK-1390: the workitem types, read once per process
@@ -29,7 +31,7 @@ class RecordingClient:
         self.calls.append((method, path, json))
         if method == "GET":
             return {"id": "TASK-1", "acceptance": ["old"], "body": "b", "dependencies": [],
-                    "bindings": [], "result": None,
+                    "bindings": self.bindings, "result": None,
                     "parents": [{"id": "STORY-a", "edge_type": "contains", "type": "story"},
                                 {"id": "some-project", "edge_type": "contains", "type": "project"}]}
         return {"ok": method, "path": path}
@@ -126,6 +128,20 @@ def main() -> None:
     update(id="TASK-1", status="done")
     check("an update without parent sends no parent key",
           "parent" not in [c for c in fake.calls if c[0] == "PATCH"][0][2], str(fake.calls))
+
+    print("-- F. set_binding=True replaces the binding the item has --")
+    def binding_patch(**kw):
+        fake.calls.clear()
+        update(id="TASK-1", set_binding=True, **kw)
+        return [c for c in fake.calls if c[0] == "PATCH"][0][2]
+    check("no binding yet: the new one is sent alone",
+          binding_patch(binding="node-b") == {"binding": "node-b"}, str(fake.calls))
+    fake.bindings = [{"id": "node-a", "edge_type": "works_on"}]
+    check("one already there: replace_binding goes with it, in one PATCH",
+          binding_patch(binding="node-b") == {"binding": "node-b", "replace_binding": True}
+          and len([c for c in fake.calls if c[0] == "PATCH"]) == 1, str(fake.calls))
+    check("clearing it sends null and no flag",
+          binding_patch(binding=None) == {"binding": None}, str(fake.calls))
 
     print(f"\n{'FAILED:' + str(len(failures)) if failures else 'ALL PASSED'}")
     sys.exit(1 if failures else 0)
