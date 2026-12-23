@@ -1374,8 +1374,22 @@ def allocate_task_id(session: Session) -> str:
     that later rolls back, are GUARANTEED distinct values by the database
     itself, not by any care taken in this function.
     """
-    n = session.execute(select(task_id_seq.next_value())).scalar()
-    return format_task_id(n)
+    while True:
+        node_id = format_task_id(session.execute(select(task_id_seq.next_value())).scalar())
+        if not node_id_retired(session, node_id):
+            return node_id
+
+
+def node_id_retired(session: Session, node_id: str) -> bool:
+    """Has a node with this id been deleted? Read off `graph_event`, which outlives
+    the node. Such an id is not given to another node: what is kept under it (the
+    events, decision records, acceptance proposals) is the record of the first one.
+    Both minters skip it, and the create routes refuse it (`deps._node_id_taken`)."""
+    return session.execute(
+        select(GraphEvent.id).where(
+            GraphEvent.entity_type == "node", GraphEvent.entity_id == node_id,
+            GraphEvent.action == "node.delete").limit(1)
+    ).first() is not None
 
 
 # --------------------------------------------------------------------------- #
@@ -1477,16 +1491,19 @@ def allocate_project_task_id(session: Session, key: str) -> str:
         n = project_task_number(key, nid)
         if n is not None and n > floor:
             floor = n
-    n = session.execute(
-        text(
-            "INSERT INTO project_key_counter (key, last_value) VALUES (:k, :floor + 1) "
-            "ON CONFLICT (key) DO UPDATE "
-            "SET last_value = GREATEST(project_key_counter.last_value, :floor) + 1 "
-            "RETURNING last_value"
-        ),
-        {"k": key, "floor": floor},
-    ).scalar()
-    return format_project_task_id(key, n)
+    while True:
+        n = session.execute(
+            text(
+                "INSERT INTO project_key_counter (key, last_value) VALUES (:k, :floor + 1) "
+                "ON CONFLICT (key) DO UPDATE "
+                "SET last_value = GREATEST(project_key_counter.last_value, :floor) + 1 "
+                "RETURNING last_value"
+            ),
+            {"k": key, "floor": floor},
+        ).scalar()
+        node_id = format_project_task_id(key, n)
+        if not node_id_retired(session, node_id):
+            return node_id
 
 
 # --------------------------------------------------------------------------- #
