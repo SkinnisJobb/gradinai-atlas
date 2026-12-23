@@ -659,7 +659,8 @@
   }
 
   function flatten(list, out) {
-    list.forEach(function (n) { out.push(n); state.byId[n.id] = n; if (n.children && n.children.length) flatten(n.children, out); });
+    // A node with several parents carries its children in one entry only; keep that one.
+    list.forEach(function (n) { out.push(n); if (!n.children_elsewhere || !state.byId[n.id]) state.byId[n.id] = n; if (n.children && n.children.length) flatten(n.children, out); });
     return out;
   }
 
