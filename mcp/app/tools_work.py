@@ -38,7 +38,7 @@ untouched apart from one `register(mcp)` call at the bottom.
 import re
 from typing import Any
 
-from .client import client
+from .client import client, path_segment
 from .envelope import AtlasError, envelope
 
 # --------------------------------------------------------------------------- #
@@ -385,7 +385,7 @@ def _update_work_impl(
     # to be a mistake.
     before: dict | None = None
     if touching_four or result_touched or parent_touched:
-        node = client.get("/api/node/" + id)
+        node = client.get(f"/api/node/{path_segment(id)}")
         # A work parent is a rung of the hierarchy ladder (TASK-1389/1390).
         _, ladder = _workitem_vocabulary()
         before = {
@@ -460,13 +460,13 @@ def _update_work_impl(
 
     out: dict = {"id": id}
     if patch:
-        out["after"] = client.patch("/api/workitem/" + id, json=patch)
+        out["after"] = client.patch(f"/api/workitem/{path_segment(id)}", json=patch)
     if propose_acceptance:
         proposal: dict = {"acceptance": acceptance}
         if proposal_note is not None:
             proposal["note"] = proposal_note
         out["proposal"] = client.post(
-            "/api/workitem/" + id + "/acceptance-proposal", json=proposal)
+            f"/api/workitem/{path_segment(id)}/acceptance-proposal", json=proposal)
     if before is not None:
         out["before"] = before
     if binding_edges_removed is not None:
