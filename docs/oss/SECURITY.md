@@ -62,6 +62,9 @@ dependencies, because those fail open when someone adds a route and forgets the 
 - **Host allow-list.** A `Host` header outside the configured origins gets `421` before any handler
   runs. This blocks host-header injection and DNS rebinding. `atlas-mcp` applies the same rule with
   its own list (`ATLAS_MCP_ALLOWED_HOSTS`).
+- **Request size limit.** `atlas-api` reads at most 16 MiB of a request body and answers a larger one
+  with `413` (`backend/body_limit.py`); a sign-in form is limited to 64 KiB. The shipped Caddy
+  configurations carry the 16 MiB limit too.
 - **Two credential branches, never both.** `Authorization: Bearer` is a machine. A
   `__Host-atlas_session` cookie is a person. A request that presents both is refused with `400`.
 - **Machines are never redirected.** A caller with a Bearer header, or any `/api/` path, gets `401`

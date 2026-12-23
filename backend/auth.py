@@ -256,6 +256,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
+import body_limit
 import identity
 from identity import flows as _flows  # step-up grants (TASK-1415); importing reads nothing
 import models_auth
@@ -959,15 +960,23 @@ async def _read_form(request: Request) -> dict[str, str]:
     at all.
 
     A body over `MAX_FORM_BYTES` is discarded rather than parsed: the login POST
-    is unauthenticated and internet-facing.
+    is unauthenticated and internet-facing. The limit bounds what is READ, not only
+    what is parsed: a larger `Content-Length` is refused before the first byte, and
+    a body without one (chunked) stops being read when it passes the limit.
     """
     ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     if ctype != "application/x-www-form-urlencoded":
         return {}
-    raw = await request.body()
-    if len(raw) > MAX_FORM_BYTES:
-        logger.warning("form body of %d bytes discarded on %s", len(raw), request.url.path)
+    declared = body_limit.declared_length(request.scope)
+    if declared is not None and declared > MAX_FORM_BYTES:
+        logger.warning("form body over %d bytes discarded on %s", MAX_FORM_BYTES, request.url.path)
         return {}
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_FORM_BYTES:
+            logger.warning("form body over %d bytes discarded on %s", MAX_FORM_BYTES, request.url.path)
+            return {}
+        raw += chunk
     parsed = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
     return {key: values[0] for key, values in parsed.items() if values}
 

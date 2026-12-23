@@ -56,6 +56,7 @@
     "verify_project_roles.py": 17,
     "verify_project_root_owner.py": 10,
     "verify_rbac_off_unchanged.py": 7,
+    "verify_request_limits.py": 4,
     "verify_retrieval.py": 65,
     "verify_routes.py": 1,
     "verify_secret_files.py": 3,
