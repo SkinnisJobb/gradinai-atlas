@@ -30,6 +30,12 @@ set before `app` is imported, as a deployment would.
      §3), and a grant on a LINKED agent that its person does not hold, which
      adds nothing (rbac.py header §4). Both are asserted rather than hidden.
 
+  D. LINKS ACROSS THE SEAL. Ben's task is linked to A's nodes in every
+     direction. `GET /api/node/{id}` and the create and PATCH responses name
+     only the ends he may see, with nothing said about the rest, for his session
+     and his agent; the instance owner reads them all. A PATCH of `depends_on`
+     from Ben replaces the edges he can see and keeps the one he cannot.
+
     python verify_project_isolation.py
 """
 from __future__ import annotations
@@ -68,7 +74,7 @@ import deps  # noqa: E402
 import rbac  # noqa: E402
 import settings  # noqa: E402
 from rbac_testkit import (  # noqa: E402
-    acting, bind, build_today_model, check, finish, mk_edge, mk_node, mk_user,
+    acting, bind, build_today_model, check, client, finish, mint, mk_edge, mk_node, mk_user,
     oracle_visible, resolver, sign_in,
 )
 
@@ -181,6 +187,53 @@ def section_a(ctx) -> None:
     check("search by ADR id finds nothing for Ben", sb.get("total") == 0, f"total={sb.get('total')}")
 
 
+def section_d(ctx) -> None:
+    print("\n-- D. a link to a node the caller may not see is left out --")
+    ben, bcsrf = sign_in("iso-ben")
+    mk_user("u-iso-ben-bot", "bot-iso-ben", is_service=True, person=BEN)
+    bot = client(mint("u-iso-ben-bot", ["read", "write"], "iso-ben-bot"))
+    made = []
+    for name in ("Ben one", "Ben two", "Ben three"):
+        r = ben.post("/api/workitem", json={"type": "task", "name": name, "binding": "iso-b-cap",
+                                            "depends_on": made[:1], "csrf_token": bcsrf})
+        check(f"setup: {name}", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+        made.append(r.json().get("id"))
+    check("the create response names the visible ends",
+          r.json().get("binding") == "iso-b-cap" and r.json().get("depends_on") == made[:1], r.text[:200])
+    one, two, three = made
+    hidden = ctx["task"]
+    with app.session() as s:
+        mk_edge(s, two, hidden, "depends_on")
+        mk_edge(s, hidden, two, "depends_on")
+        mk_edge(s, three, two, "depends_on")
+        mk_edge(s, two, "iso-a-cap", "serves")
+        s.commit()
+
+    def ends(c) -> dict:
+        d = c.get(f"/api/node/{two}").json()
+        return {k: [e["id"] for e in d[k]] for k in ("parents", "bindings", "dependencies", "dependants")}
+
+    seen = {"parents": [], "bindings": ["iso-b-cap"], "dependencies": [one], "dependants": [three]}
+    for who, c in (("Ben", ben), ("Ben's agent", bot)):
+        got = ends(c)
+        check(f"GET /api/node: {who} gets the visible ends only", got == seen, str(got))
+        text = c.get(f"/api/node/{two}").text
+        check(f"...and no id or name of A's ({who})", hidden not in text and "iso-a" not in text
+              and WORD not in text)
+    got = ends(ctx["owner"])
+    check("the instance owner gets every end", hidden in got["dependencies"] and hidden in got["dependants"]
+          and "iso-a-cap" in got["bindings"], str(got))
+
+    r = bot.patch(f"/api/workitem/{two}", json={"name": "Ben two, renamed"})
+    check("a PATCH response names the visible ends only", r.status_code == 200
+          and r.json().get("depends_on") == [one] and hidden not in r.text, f"{r.status_code} {r.text[:200]}")
+    r = bot.patch(f"/api/workitem/{two}", json={"depends_on": []})
+    check("clearing depends_on clears what the caller can see", r.status_code == 200
+          and r.json().get("depends_on") == [], f"{r.status_code} {r.text[:200]}")
+    got = ends(ctx["owner"])["dependencies"]
+    check("...and keeps the edge it was not shown", got == [hidden], str(got))
+
+
 def section_b(ctx) -> None:
     print("\n-- B. the ADR registry and search inherit RBAC from the resolver --")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -256,4 +309,5 @@ if __name__ == "__main__":
     section_a(ctx)
     section_b(ctx)
     section_c()
+    section_d(ctx)
     finish()
