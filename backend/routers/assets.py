@@ -32,6 +32,20 @@ ROOT_CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Cookie"}
 #: serves the product website instead, with ADR 0049's CSP (`routers/landing.PAGE_HEADERS`).
 LANDING = settings.load_landing()
 
+#: The board pages' own Content-Security-Policy, so it does not depend on the front (the handbook
+#: and the website carry theirs too). EXACTLY what the shipped fronts send for the same path: two
+#: policies on one response are both enforced, so a difference would narrow the page. A header
+#: changed there is changed here; `tools/ci/check_oss_headers.py` H7 compares them.
+BOARD_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+             "img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+             "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+#: The legacy board has two inline scripts, allowed by hash.
+BOARD_LEGACY_CSP = (
+    "default-src 'self'; script-src 'self' 'sha256-uqEYzVErqOU/i8hkErbH8GXAj2kpteGxdE5qc0/DX4E=' "
+    "'sha256-GkOSroV8ZDR/Ig0V8TM7qmzoVeZtercQOrja7fZ95No='; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+    "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+
 
 @router.get("/")
 @router.head("/")
@@ -65,7 +79,8 @@ def board() -> FileResponse:
     Authenticated like everything else — `/board` is NOT in
     `auth.PUBLIC_ROUTES`, only `/` is (ADR 0035).
     """
-    return FileResponse(os.path.join(FRONTEND, "v2", "index.html"))
+    return FileResponse(os.path.join(FRONTEND, "v2", "index.html"),
+                        headers={"Content-Security-Policy": BOARD_CSP})
 
 
 @router.get("/board/legacy")
@@ -78,7 +93,8 @@ def board_legacy() -> FileResponse:
     longer reachable AT ALL: the `/static` mount that used to serve it is gone
     (TASK-967), and the file was deleted on 2026-11-10; git history has it.
     """
-    return FileResponse(os.path.join(FRONTEND, "board.html"))
+    return FileResponse(os.path.join(FRONTEND, "board.html"),
+                        headers={"Content-Security-Policy": BOARD_LEGACY_CSP})
 
 
 @router.get("/board/v2")
