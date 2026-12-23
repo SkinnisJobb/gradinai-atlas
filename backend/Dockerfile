@@ -11,8 +11,8 @@
 # from `base` (`COPY --from`), so it adds no source COPY either; its one other COPY puts LICENSE
 # and NOTICE in /licenses (TASK-1483), outside /app.
 
-# Pinned tag@digest (TASK-1365); digest bumped in LCM patch round 1 (2026-10-25): python 3.12.15, trixie.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+# Pinned tag@digest (TASK-1365); digest last bumped 2026-12-23: python 3.12.16, trixie.
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS base
 
 WORKDIR /app
 # The hashed lock (STORY-atlas-lcm-plan item 3), not requirements.txt: every package, the
@@ -141,7 +141,7 @@ USER 10001:0
 # Pinned tag@digest like every FROM (tools/ci/check_pins.py): `9.8` is the RHEL minor, which
 # Dependabot follows (the docker ecosystem watches /backend), refreshing the digest as Red Hat
 # rebuilds the image for each erratum.
-FROM registry.access.redhat.com/ubi9/python-312-minimal:9.9@sha256:991a86cce2521b609c0e5f887a3630ca0b1c61bf47e7fb49db37bb406c7b6a25 AS hardened-ubi
+FROM registry.access.redhat.com/ubi9/python-312-minimal:9.9@sha256:4205f0f458d66cea1d39e1c3b51a52fe15a13bb5cbe46ddd70717f5d605381c2 AS hardened-ubi
 USER 0
 WORKDIR /app
 COPY --from=base /app /app
