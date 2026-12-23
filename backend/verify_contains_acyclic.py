@@ -187,8 +187,9 @@ def main() -> None:
         s.execute(text("DELETE FROM edge WHERE src = :a AND dst = :b AND edge_type = 'contains'"),
                   {"a": top, "b": mid})
         s.execute(text("DELETE FROM edge WHERE src = :n OR dst = :n"), {"n": lost})
-        for table in ("node_doc", "node_intent", "node_visibility"):
-            s.execute(text(f"DELETE FROM {table} WHERE node_id = :n"), {"n": lost})
+        s.execute(text("DELETE FROM node_doc WHERE node_id = :n"), {"n": lost})
+        s.execute(text("DELETE FROM node_intent WHERE node_id = :n"), {"n": lost})
+        s.execute(text("DELETE FROM node_visibility WHERE node_id = :n"), {"n": lost})
         s.execute(text("DELETE FROM node WHERE id = :n"), {"n": lost})
         mk_edge(s, mid, top)
         s.flush()
