@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select
 
+import audit_log    # STORY-oss-16: the read audit (off unless ATLAS_AUDIT_READS=1)
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
 import models_auth   # auth_* + node_visibility, own Bases (ADR 0025/0026, TASK-966/973)
 from db import session
@@ -172,7 +173,8 @@ def _graph_event_json(row: models_graph.GraphEvent, people: dict[str, dict]) -> 
 
 
 @router.get("/api/events")
-def list_events(entity_id: str | None = None, entity_type: str | None = None,
+def list_events(request: Request,
+                entity_id: str | None = None, entity_type: str | None = None,
                 node_id: str | None = None, action: str | None = None,
                 actor: str | None = None, actor_kind: str | None = None,
                 responsible: str | None = None,
@@ -286,6 +288,9 @@ def list_events(entity_id: str | None = None, entity_type: str | None = None,
         ).all()
 
         people = _assignee_map(s)
+        # The nodes the page's events are about: an edge event names both ends.
+        audit_log.record_read(request, "GET /api/events", (
+            i for r in rows for i in (r.node_id, r.related_node_id) if i is not None))
         return JSONResponse({
             "total": total, "count": len(rows), "page": page, "page_size": page_size,
             "filters": {"entity_id": entity_id, "entity_type": entity_type,

@@ -267,8 +267,8 @@ No CORS middleware is installed: every browser caller is same-origin.
 - **Export.** `GET /api/audit/export?since=&until=&kinds=` streams all three trails as JSON Lines,
   oldest first, for a SIEM. Two callers may use it: an owner's browser session, or an `admin`-scoped
   token whose linked person is a live owner. That owner is re-checked on every call. Everyone else
-  gets `403`. The export never contains content, search strings, passwords, hashes, tokens or
-  session ids.
+  gets `403`. The export never contains search strings, passwords, hashes, tokens or session ids. A
+  `graph_event` line carries the event's `detail`, which for an acceptance change holds the criteria.
 
 ## Supply chain
 

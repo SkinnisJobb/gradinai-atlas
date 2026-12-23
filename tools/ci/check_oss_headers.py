@@ -11,11 +11,15 @@ checks both files, without Docker (H1-H4 on each):
   H3  neither CSP allows 'unsafe-inline' or 'unsafe-eval' in script-src, and both carry
       frame-ancestors 'none', object-src 'none' and base-uri 'self';
   H4  the legacy board's CSP lists exactly the sha256 of each inline <script> in
-      frontend/board.html (computed here, CRLF normalised to LF as the HTML parser does),
+      frontend/board.html (computed here, CRLF normalised to LF and NUL to U+FFFD as the
+      HTML parser does),
       so an edit to that file cannot silently break /board/legacy behind this proxy;
   H5  board v2 (frontend/v2/index.html) has no inline script, which its CSP relies on;
   H6  the OpenShift Caddyfile's snippet is the OSS one, line for line, so a header changed in
-      one file cannot be forgotten in the other.
+      one file cannot be forgotten in the other;
+  H7  atlas-api sends the same two CSPs on the board pages itself (BOARD_CSP and
+      BOARD_LEGACY_CSP in backend/routers/assets.py). A browser enforces both policies of a
+      response that has two, so they must not differ.
 
 tools/ci/oss_tls_front.sh reads the same headers off a live response (the OSS door), and the
 atlas-tls:ubi check in .github/workflows/images.yml off the OpenShift one.
@@ -27,6 +31,7 @@ Stdlib only. Exit 0 clean, 1 findings or a failed self-test.
 """
 from __future__ import annotations
 
+import ast
 import base64
 import hashlib
 import re
@@ -38,6 +43,7 @@ CADDYFILE = ROOT / "deploy" / "oss" / "caddy" / "Caddyfile"
 OPENSHIFT = ROOT / "deploy" / "openshift" / "base" / "caddy" / "Caddyfile"
 LEGACY = ROOT / "frontend" / "board.html"
 V2 = ROOT / "frontend" / "v2" / "index.html"
+ASSETS = ROOT / "backend" / "routers" / "assets.py"
 
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc\s*=)[^>]*>(.*?)</script\s*>", re.S | re.I)
 EXPECT = {
@@ -49,7 +55,8 @@ EXPECT = {
 
 
 def inline_hashes(html: str) -> list[str]:
-    html = html.replace("\r\n", "\n").replace("\r", "\n")
+    # What the HTML parser hands to the hash: LF line ends, and U+FFFD for a NUL (board.html has two).
+    html = html.replace("\r\n", "\n").replace("\r", "\n").replace("\0", "\ufffd")
     return ["sha256-" + base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode()
             for m in INLINE_SCRIPT.finditer(html)]
 
@@ -131,6 +138,11 @@ def self_test() -> int:
     ok = ok and check("{$CADDY_PUBLIC_HOST}:8443 {\n}\n", page, "")[0].startswith("H1")
     ok = ok and same_snippet(good, "# another file\n" + good) == []
     ok = ok and same_snippet(good, good.replace("max-age=31536000", "max-age=60"))[0].startswith("H6")
+    csps = dict(re.findall(r'header @(\w+) Content-Security-Policy "([^"]+)"', good))
+    source = f"BOARD_CSP = {csps['not_board_legacy']!r}\nBOARD_LEGACY_CSP = {csps['board_legacy']!r}\n"
+    ok = ok and same_csp(good, source) == [] and len(same_csp(good, "")) == 2
+    ok = ok and [x[:12] for x in same_csp(good, source.replace("'none'", "'self'", 1))] == ["H7 BOARD_CSP"]
+    ok = ok and inline_hashes("<script>\0</script>") == inline_hashes("<script>\ufffd</script>")
     print("self-test", "passed" if ok else f"FAILED {r}")
     return 0 if ok else 1
 
@@ -143,6 +155,22 @@ def same_snippet(oss: str, openshift: str) -> list[str]:
     return []
 
 
+def api_csps(source: str) -> dict[str, str]:
+    """BOARD_CSP and BOARD_LEGACY_CSP of assets.py, read without importing the app."""
+    return {n.targets[0].id: ast.literal_eval(n.value) for n in ast.parse(source).body
+            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+            and n.targets[0].id in ("BOARD_CSP", "BOARD_LEGACY_CSP")}
+
+
+def same_csp(caddy: str, source: str) -> list[str]:
+    front = dict(re.findall(r'header\s+@(\w+)\s+Content-Security-Policy\s+"([^"]+)"', snippet(caddy) or ""))
+    api = api_csps(source)
+    return [f"H7 {name} in backend/routers/assets.py is not the Caddyfile's @{which} CSP: "
+            f"{api.get(name)!r} != {front.get(which)!r}"
+            for name, which in (("BOARD_CSP", "not_board_legacy"), ("BOARD_LEGACY_CSP", "board_legacy"))
+            if name not in api or api[name] != front.get(which)]
+
+
 def main() -> int:
     if "--self-test" in sys.argv:
         return self_test()
@@ -150,15 +178,16 @@ def main() -> int:
     v2 = V2.read_text(encoding="utf-8")
     oss = CADDYFILE.read_text(encoding="utf-8")
     openshift = OPENSHIFT.read_text(encoding="utf-8")
+    api = same_csp(oss, ASSETS.read_text(encoding="utf-8"))
     rc = 0
-    for path, text, extra in ((CADDYFILE, oss, []), (OPENSHIFT, openshift, same_snippet(oss, openshift))):
+    for path, text, extra in ((CADDYFILE, oss, api), (OPENSHIFT, openshift, same_snippet(oss, openshift))):
         bad = check(text, legacy, v2) + extra
         for b in bad:
             print(f"::error file={path.relative_to(ROOT).as_posix()}::{b}")
         rc = rc or (1 if bad else 0)
     if not rc:
         print("check_oss_headers: the OSS and OpenShift public doors set every security header; "
-              "legacy script hashes match")
+              "legacy script hashes match, and atlas-api sends the same CSPs")
     return rc
 
 

@@ -62,6 +62,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
+import audit_log
 import auth
 import setup_guide
 from db import session
@@ -152,7 +153,7 @@ def _status(s, current: dict[str, SetupAnswer], qs: dict, ask: str | None) -> di
 
 
 @router.get("/api/setup")
-def setup_get(topic: str | None = None) -> JSONResponse:
+def setup_get(request: Request, topic: str | None = None) -> JSONResponse:
     """Where the guide stands, and what to ask next. Owner-only; reads, never writes."""
     if not _owner_or_owners_admin_token():
         return JSONResponse(_FORBIDDEN, status_code=403)
@@ -162,7 +163,13 @@ def setup_get(topic: str | None = None) -> JSONResponse:
     if topic is not None and topic not in {t["id"] for t in qs["topics"]}:
         return _bad("topic", "unknown_topic", f"the question set has no topic {topic!r}")
     with session() as s:
-        return JSONResponse(_status(s, _current(s), qs, topic), headers={"Cache-Control": "no-store"})
+        current = _current(s)
+        body = _status(s, current, qs, topic)
+        # The answers are what the topics' ADRs say, so this records their project node, as
+        # `GET /api/adrs/{ref}` does.
+        audit_log.record_read(request, "GET /api/setup", (
+            current[t["id"]].project_node_id for t in body["topics"] if t["answered"]))
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
 class SetupAnswerWrite(BaseModel):

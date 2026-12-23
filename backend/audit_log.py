@@ -3,7 +3,7 @@
 Three jobs, one module, all opt-in:
 
   1. `record_read`   the ONE writer of `audit_read` (models_audit.py). Called by every
-                     read route atlas-mcp uses to serve nodes (`AUDITED_READ_ROUTES`).
+                     route that serves node content as a read (`AUDITED_READ_ROUTES`).
   2. `export_lines`  the generator behind `GET /api/audit/export`: `graph_event`,
                      `auth_event` and `audit_read` as JSON Lines, oldest first.
   3. `purge_reads`   deletes `audit_read` rows older than ATLAS_AUDIT_RETENTION_DAYS,
@@ -35,6 +35,15 @@ in `nested()`, so the outer route's row is the only one: an auditor counting rea
 must not see a search the agent never asked for. A direct call of the inner route is
 recorded exactly as before. The suppression is a ContextVar, so it is scoped to the
 request that set it and can never leak into another one.
+
+A WRITE THAT CHANGES NOTHING IS A READ. A PATCH with no field to apply answers with the
+stored item and leaves no `graph_event`, so it is recorded here, under its own route. A
+PATCH that applies something already names its caller in `graph_event` and is not.
+
+A WHOLE-GRAPH READ is one row holding every id it served (`/api/graph/outline`,
+`/api/graph/tree`), like any other read: never truncated and never summarised, so the
+question "which nodes were served" has one answer for every route.
+`ATLAS_AUDIT_RETENTION_DAYS` is what bounds the table.
 
 WHAT IS NOT RECORDED, ON PURPOSE (unchanged by TASK-1382, a decision for the owner):
 a refused read (400, 404, 413) serves no node and writes no row, and a search string
@@ -73,9 +82,9 @@ READS_ENABLED: bool = _AUDIT.reads
 #: that each of these really records (§D, §G), and that no `record_read` call names a
 #: route missing from this list (§G's source scan).
 #:
-#: Left out on purpose: `/api/retrieval/*` (owner-only counts and a reindex, no node
-#: served), `/api/graph/tree` (the board's whole-store read; no MCP tool calls it),
-#: `/api/audit/export` (an export, not a node read) and every write.
+#: Every other GET under /api is in that script's `NOT_AUDITED` with the reason it is
+#: left out, and its §H fails on a GET that is in neither: add a route, classify it.
+#: The two PATCH routes record only a request that changes nothing (module header).
 AUDITED_READ_ROUTES = (
     "GET /api/node/{node_id}",
     "GET /api/node/{node_id}/doc",
@@ -90,6 +99,12 @@ AUDITED_READ_ROUTES = (
     "GET /api/adrs/{ref}",
     "GET /api/intents",
     "GET /api/workitem/{workitem_id}/comments",
+    "GET /api/workitem/{workitem_id}/acceptance-proposal",
+    "GET /api/graph/tree",
+    "GET /api/events",
+    "GET /api/setup",
+    "PATCH /api/workitem/{workitem_id}",
+    "PATCH /api/intent/{intent_id}",
 )
 
 #: True inside `nested()`: an in-process call of one audited route by another.
@@ -125,6 +140,18 @@ def nested():
         yield
     finally:
         _NESTED.reset(token)
+
+
+def tree_ids(roots: Iterable[dict]) -> Iterator[str]:
+    """The ids in a `{"id", "children": [...]}` forest, in the order the body lists them.
+
+    Read off the built answer rather than the node set it was built from, so the row names
+    what was served whatever the walk left out. Lazy, and iterative: no recursion limit."""
+    stack = list(roots)[::-1]
+    while stack:
+        n = stack.pop()
+        yield n["id"]
+        stack.extend(reversed(n.get("children") or ()))
 
 
 def record_read(request, route: str, node_ids: Iterable[str]) -> None:
