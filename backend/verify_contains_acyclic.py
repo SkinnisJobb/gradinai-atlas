@@ -10,12 +10,17 @@ SECTIONS:
   C. Two requests at once that would close a loop together: exactly one is accepted.
   D. A loop already in the table is reported on `/api/health` as `contains_cycle` with the
      edge ids of the loop and no node id, and deleting one of those edges clears it.
+  E. The same under `ATLAS_RBAC=projects` with the instance owner's implicit project role off
+     (deploy/openshift/base/atlas.env), where nobody sees a node in a loop: an instance owner
+     may still delete an edge of the loop, and only that. Any other hidden edge is a 404 to
+     them, and a member gets the same 404 for a loop edge as for an id that does not exist.
 
     python verify_contains_acyclic.py
 """
 from __future__ import annotations
 
 import base64
+import dataclasses
 import os
 import sys
 import threading
@@ -39,9 +44,10 @@ from sqlalchemy import func, select, text  # noqa: E402
 
 import app  # noqa: E402
 import models_graph  # noqa: E402
+import rbac  # noqa: E402
 import rbac_testkit as kit  # noqa: E402
 import system_node  # noqa: E402
-from models_graph import Edge  # noqa: E402
+from models_graph import Edge, GraphEvent  # noqa: E402
 from rbac_testkit import check, mk_edge, mk_node  # noqa: E402
 
 
@@ -53,6 +59,56 @@ def edge_count() -> int:
 def cycle_warnings(c) -> list[dict]:
     return [w for w in c.get("/api/health").json()["edge_type_warnings"]
             if w["reason"] == "contains_cycle"]
+
+
+def section_e(owner, csrf: str, implicit: bool) -> None:
+    print(f"\n-- E. ATLAS_RBAC=projects, implicit project owner {'on' if implicit else 'off'} --")
+    tag = "cj" if implicit else "ci"
+    kit.mk_user("u-ca-member", "verify-acyclic-member", "member")
+    member, member_csrf = kit.sign_in("verify-acyclic-member")
+    with app.session() as s:
+        for nid in ("a", "b", "below"):
+            mk_node(s, f"{tag}-{nid}")
+        s.flush()
+        for src, dst in (("a", "b"), ("b", "a"), ("b", "below")):
+            mk_edge(s, f"{tag}-{src}", f"{tag}-{dst}")
+        mk_edge(s, f"{tag}-a", f"{tag}-b", "uses")
+        s.commit()
+        by_ends = {(e.src, e.dst, e.edge_type): e.id for e in s.scalars(
+            select(Edge).where(Edge.src.like(f"{tag}-%"))).all()}
+
+    def delete(c, eid, token):
+        return c.request("DELETE", f"/api/edge/{eid}", json={"csrf_token": token})
+
+    prev = rbac.use(dataclasses.replace(
+        rbac.SETTINGS, mode="projects", default_project_visibility="private",
+        instance_admin_implicit_project_owner=implicit))
+    try:
+        got = cycle_warnings(owner)
+        check("the loop is reported", len(got) == 1 and len(got[0]["edge_ids"]) == 2, str(got))
+        loop_id = got[0]["edge_ids"][0]
+        if not implicit:
+            check("the owner does not see its nodes",
+                  owner.get(f"/api/node/{tag}-a").status_code == 404)
+            for label, key in (("an edge below the loop", (f"{tag}-b", f"{tag}-below", "contains")),
+                               ("another edge type in the loop", (f"{tag}-a", f"{tag}-b", "uses"))):
+                r = delete(owner, by_ends[key], csrf)
+                check(f"{label} is a 404 to the owner", r.status_code == 404, f"{r.status_code} {r.text[:150]}")
+        hidden, absent = delete(member, loop_id, member_csrf), delete(member, 99999999, member_csrf)
+        check("a member gets the same 404 for a loop edge as for an absent one",
+              hidden.status_code == absent.status_code == 404
+              and hidden.text.replace(str(loop_id), "N") == absent.text.replace("99999999", "N"),
+              f"{hidden.status_code} {hidden.text[:100]} / {absent.text[:100]}")
+        r = delete(owner, loop_id, csrf)
+        check("the owner deletes an edge of the loop, and the answer names no node",
+              r.status_code == 200 and r.json() == {"deleted": loop_id}, f"{r.status_code} {r.text[:150]}")
+        check("...and the warning is gone", cycle_warnings(owner) == [], str(cycle_warnings(owner)))
+        with app.session() as s:
+            n = s.scalar(select(func.count()).select_from(GraphEvent).where(
+                GraphEvent.action == "edge.delete", GraphEvent.entity_id == str(loop_id)))
+        check("...and it is recorded as edge.delete", n == 1, str(n))
+    finally:
+        rbac.use(prev)
 
 
 def main() -> None:
@@ -184,6 +240,9 @@ def main() -> None:
     r = owner.request("DELETE", f"/api/edge/{got[0]['edge_ids'][0]}", json={"csrf_token": csrf})
     check("an owner deletes one of those edges", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
     check("...and the warning is gone", cycle_warnings(owner) == [], str(cycle_warnings(owner)))
+
+    for implicit in (False, True):  # each leaves the graph free of loops
+        section_e(owner, csrf, implicit)
 
     kit.finish()
 

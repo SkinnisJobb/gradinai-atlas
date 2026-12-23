@@ -615,8 +615,10 @@ def _contains_cycle_warning(s: Session) -> list[dict]:
         "edge_ids": loop,
         "detail": (
             f"{len(left)} node(s) are in or below a `contains` loop, so listings and accounts "
-            "that do not see everything can miss them. `edge_ids` are the edges of one loop: as an owner, delete the one that is "
-            "wrong (DELETE /api/edge/{id}). Another loop, if there is one, is reported after that."
+            "that do not see everything can miss them. `edge_ids` are the edges of one loop: "
+            "delete the one that is wrong, signed in as an instance owner (DELETE /api/edge/{id}; "
+            "the `edge` table holds each one's src and dst). Another loop, if there is one, is "
+            "reported after that."
         ),
     }]
 
