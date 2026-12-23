@@ -36,6 +36,13 @@ set before `app` is imported, as a deployment would.
      and his agent; the instance owner reads them all. A PATCH of `depends_on`
      from Ben replaces the edges he can see and keeps the one he cannot.
 
+  E. HEALTH NAMES ONLY WHAT THE CALLER SEES. With a lowercase name and an
+     undeclared edge pair in each project, `GET /api/health` names Ben's own to
+     Ben and his agent and both to the instance owner; a drift with no example
+     he may see is still reported, without one. `token_warnings` names a
+     person's own agents, an agent itself, and everything to the owner and the
+     owner's admin-scoped agent.
+
     python verify_project_isolation.py
 """
 from __future__ import annotations
@@ -234,6 +241,68 @@ def section_d(ctx) -> None:
     check("...and keeps the edge it was not shown", got == [hidden], str(got))
 
 
+def section_e(ctx) -> None:
+    print("\n-- E. /api/health names only what the caller may see --")
+    ben, _ = sign_in("iso-ben")
+    ann, _ = sign_in("iso-ann")
+    mk_user("u-iso-ann-bot", "bot-iso-ann", is_service=True, person=ANN)
+    mk_user("u-iso-owner-bot", "bot-iso-owner", is_service=True, person=OWNER)
+    # The labelled tokens are never presented, so each one is a `never_used` warning.
+    for uid, label in (("u-iso-ann-bot", "iso-ann-label"), ("u-iso-ben-bot", "iso-ben-label"),
+                       ("u-iso-owner-bot", "iso-owner-label")):
+        mint(uid, ["read"], label)
+    bot = client(mint("u-iso-ben-bot", ["read"], "iso-ben-used"))
+    owner_bot = client(mint("u-iso-owner-bot", ["read", "admin"], "iso-owner-used"))
+    with app.session() as s:
+        mk_node(s, "iso-a-low", "capability", f"lowercase {WORD}")
+        mk_node(s, "iso-b-low", "capability", "lowercase b")
+        mk_node(s, "iso-b-epic", "epic", "Epic B")
+        s.flush()
+        mk_edge(s, "iso-a", "iso-a-low")
+        mk_edge(s, "iso-b", "iso-b-low")
+        mk_edge(s, "iso-b-epic", "iso-b-cap", "works_on")
+        # `contains` from a workitem to an object: declared for neither hierarchy.
+        mk_edge(s, ctx["task"], "iso-a-low")
+        s.commit()
+
+    def pair(body) -> dict:
+        return next((w for w in body["edge_type_warnings"] if w["reason"] == "pair_not_declared"
+                     and (w["edge_type"], w["src_family"]) == ("contains", "workitem")), {})
+
+    def names(body) -> set:
+        return {w["id"] for w in body["name_register_warnings"]} & {"iso-a-low", "iso-b-low"}
+
+    def labels(body) -> set:
+        return {w["label"] for w in body["token_warnings"] if (w["label"] or "").endswith("-label")}
+
+    owner_body = ctx["owner"].get("/api/health").json()
+    check("the owner: both names, the example edge", names(owner_body) == {"iso-a-low", "iso-b-low"}
+          and (pair(owner_body).get("example_edge") or {}).get("dst") == "iso-a-low",
+          str(pair(owner_body))[:200])
+    check("the owner: every token", labels(owner_body) == {"iso-ann-label", "iso-ben-label", "iso-owner-label"},
+          str(labels(owner_body)))
+    check("...and so does the owner's admin-scoped agent", labels(owner_bot.get("/api/health").json())
+          == labels(owner_body))
+    for who, c in (("Ben", ben), ("Ben's agent", bot)):
+        r = c.get("/api/health")
+        body = r.json()
+        check(f"{who}: the same fields as the owner", set(body) == set(owner_body), str(sorted(body)))
+        check(f"{who}: only the name in his project", names(body) == {"iso-b-low"}, str(names(body)))
+        w = pair(body)
+        check(f"{who}: the drift is reported, with no example", w.get("count") == pair(owner_body).get("count")
+              and w.get("example_edge", "absent") is None, str(w)[:200])
+        check(f"{who}: nothing of A's in the response", "iso-a" not in r.text and WORD not in r.text
+              and ctx["task"] not in r.text)
+        check(f"{who}: only his own agent's token", labels(body) == {"iso-ben-label"}, str(labels(body)))
+    check("Ann: her own agent's token", labels(ann.get("/api/health").json()) == {"iso-ann-label"})
+    with app.session() as s:
+        mk_edge(s, "iso-b-epic", "iso-b-low")
+        s.commit()
+    got = pair(ben.get("/api/health").json()).get("example_edge") or {}
+    check("with an edge Ben can see, that one is his example",
+          (got.get("src"), got.get("dst")) == ("iso-b-epic", "iso-b-low"), str(got))
+
+
 def section_b(ctx) -> None:
     print("\n-- B. the ADR registry and search inherit RBAC from the resolver --")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -310,4 +379,5 @@ if __name__ == "__main__":
     section_b(ctx)
     section_c()
     section_d(ctx)
+    section_e(ctx)
     finish()

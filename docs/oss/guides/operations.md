@@ -470,7 +470,8 @@ so the `--fix` path has not run against an OSS install.
 ### Per-user agent tokens
 
 Every agent has its own `atlas_svc_` token, tied to a person. Tokens always expire (at most 365
-days). `/api/health` lists tokens that are close to expiry or long unused under `token_warnings`.
+days). `/api/health` lists tokens that are close to expiry or long unused under `token_warnings`: all
+of them for an instance owner, and for anyone else only their own agents' tokens.
 
 **Rotate without an outage.** Issuing a new token does not revoke the old one:
 
@@ -774,7 +775,9 @@ so they are safe to expose. `/api/health` needs a credential on purpose: it is a
 document. Read it in a signed-in browser, or give a monitor a `read`-scoped agent token.
 
 `token_warnings` is the early warning for agent tokens. An expired token only shows up as `401`s at
-the agent, so look at the list regularly and rotate before the date.
+the agent, so look at the list regularly and rotate before the date. An instance owner sees every
+token there, and so does an `admin`-scoped agent token of an owner. Any other person sees their own
+agents' tokens, and any other agent token only itself. `atlas-admin token list` prints them all.
 
 ### Logs
 

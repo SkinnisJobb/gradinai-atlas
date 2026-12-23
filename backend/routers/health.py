@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+import models_auth
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
 import auth         # THE GATE (TASK-967) + service tokens (TASK-968)
 import db
@@ -16,7 +17,9 @@ import settings     # ATLAS_DISABLED_FEATURES (STORY-oss-08)
 import retrieval    # ATLAS_RETRIEVAL (ADR 0044): only `enabled()` is read here
 import cert_expiry  # ATLAS_CERT_EXPIRY_FILE (TASK-1419): the server certificate's expiry
 from db import Component, session
+from deps import _visible_node_ids
 from routers.assets import ASSET_FILES
+from routers.audit import _may_export
 
 router = APIRouter()
 
@@ -43,6 +46,10 @@ def health() -> dict:
     what can still be true or false. `node_count`/`edge_count` replace them as
     the "is there data in here at all" signal: not a health verdict, just a
     number a human or a script can sanity-check against what they expect.
+
+    WHAT IT NAMES IS WHAT THE CALLER MAY SEE. The warnings that name a node or an
+    edge go through `_visible_node_ids`, like every other read, and
+    `token_warnings` through `_token_accounts`. The counts are over the whole graph.
     """
     from node_types import edge_type_warnings, name_register_warnings  # local import: see startup()
 
@@ -58,10 +65,17 @@ def health() -> dict:
         # can see how fast: this is that number, and it is here rather than in
         # any prose because prose goes stale and a query does not.
         event_count = s.scalar(select(func.count()).select_from(models_graph.GraphEvent))
-        warnings = auth.token_warnings(s)
+        warnings = auth.token_warnings(s, _token_accounts(s))
         undocumented = undocumented_assets(s)
         names = name_register_warnings(s)
         edge_type_drift = edge_type_warnings(s)
+        # Resolved only when a warning names something: normally none does, and
+        # atlas-mcp polls this route.
+        if names or any(w.get("example_edge") for w in edge_type_drift):
+            visible_ids = _visible_node_ids(s)
+            if visible_ids is not None:
+                names = [w for w in names if w["id"] in visible_ids]
+                edge_type_drift = edge_type_warnings(s, visible_ids)
     return {
         "ok": True,
         "seeded": bool(n),
@@ -106,6 +120,24 @@ def health() -> dict:
         **({"cert_warnings": cert_expiry.warnings(cert_cfg)}
            if (cert_cfg := settings.load_cert_expiry()).enabled else {}),
     }
+
+
+def _token_accounts(s: Session) -> set[str] | None:
+    """Whose tokens `token_warnings` may name to this caller; None is everybody's.
+
+    Everybody's for the callers who may export the audit trail (an instance owner,
+    or an admin-scoped token of one). A person: the agents linked to them, the set
+    `GET /api/me/agent-credentials` lists. An agent: itself."""
+    if _may_export():
+        return None
+    principal = auth.current_principal.get()
+    if principal is None or not principal.user_id:
+        return set()
+    if principal.is_service:
+        return {principal.user_id}
+    return set(s.scalars(select(models_auth.AuthUser.id).where(
+        models_auth.AuthUser.person_user_id == principal.user_id,
+        models_auth.AuthUser.is_service.is_(True))).all())
 
 
 def _retrieval_health() -> str:

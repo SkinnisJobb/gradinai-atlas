@@ -3340,17 +3340,22 @@ def mint_service_token(
     return raw, row
 
 
-def token_warnings(s: Session) -> list[dict]:
+def token_warnings(s: Session, account_ids: Optional[set[str]] = None) -> list[dict]:
     """Near-expiry / long-unused service tokens, for the authenticated
     `/api/health` and the board's staleness banner.
 
     Expiry that is surfaced is safe; expiry that is silent is how the board
     freezes — which is also why `expires_at` defaults to 365 days rather than
     something tidier.
+
+    `account_ids` limits it to the tokens of those accounts; None is every token
+    (`atlas-admin token list`, and an owner's `/api/health`).
     """
     now = _now()
     out: list[dict] = []
     for row in s.scalars(select(AuthServiceToken).where(AuthServiceToken.revoked_at.is_(None))).all():
+        if account_ids is not None and row.owner_user_id not in account_ids:
+            continue
         expires = _aware(row.expires_at)
         used = _aware(row.last_used_at)
         reasons = []

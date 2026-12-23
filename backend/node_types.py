@@ -458,7 +458,7 @@ def ensure_edge_types(s: Session) -> None:
     s.flush()
 
 
-def edge_type_warnings(s: Session) -> list[dict]:
+def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[dict]:
     """Drift between the `edge_type` registry and what `edge` actually holds.
 
     Shaped like `name_register_warnings`/`auth.token_warnings`: a list that is
@@ -491,6 +491,11 @@ def edge_type_warnings(s: Session) -> list[dict]:
         under two reasons would double the drift for one root cause. Carries
         an example edge (id/src/dst) so it is actionable without a second
         query.
+
+    `visible_ids` is a caller's `deps._visible_node_ids` (None = unrestricted).
+    It picks the EXAMPLE only: both ends must be in it, and with no such edge
+    `example_edge` is null. The drift itself is about the registry, so it is
+    reported either way.
     """
     out: list[dict] = []
     declared = {et.id: et for et in s.scalars(select(EdgeType)).all()}
@@ -543,7 +548,7 @@ def edge_type_warnings(s: Session) -> list[dict]:
         declared_pairs = [tuple(p) for p in (et.pairs or [])]
         if (src_family, dst_family) in declared_pairs:
             continue
-        example = s.execute(
+        example_q = (
             select(Edge.id, Edge.src, Edge.dst)
             .select_from(Edge)
             .join(SrcNode, SrcNode.id == Edge.src)
@@ -554,7 +559,10 @@ def edge_type_warnings(s: Session) -> list[dict]:
                    DstType.family == dst_family)
             .order_by(Edge.id)
             .limit(1)
-        ).first()
+        )
+        if visible_ids is not None:
+            example_q = example_q.where(Edge.src.in_(visible_ids), Edge.dst.in_(visible_ids))
+        example = s.execute(example_q).first()
         out.append({
             "edge_type": edge_type,
             "reason": "pair_not_declared",
