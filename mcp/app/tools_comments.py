@@ -11,7 +11,7 @@ No `from __future__ import annotations` — same reason as every other module in
 (FastMCP reads the annotations at registration time).
 """
 
-from .client import client
+from .client import client, path_segment
 from .envelope import AtlasError, envelope
 
 
@@ -22,7 +22,7 @@ def _clean_body(body: str) -> str:
 
 
 def _comments_impl(id: str) -> dict:
-    return client.get(f"/api/workitem/{id}/comments")
+    return client.get(f"/api/workitem/{path_segment(id)}/comments")
 
 
 def _comment_write_impl(id: str | None, comment_id: int | None, body: str) -> dict:
@@ -31,9 +31,9 @@ def _comment_write_impl(id: str | None, comment_id: int | None, body: str) -> di
         raise AtlasError("invalid_request",
                          "pass id= to add a comment or comment_id= to edit one, not both")
     if comment_id is not None:
-        return client.patch(f"/api/comment/{comment_id}", json={"body": body})
+        return client.patch(f"/api/comment/{path_segment(comment_id)}", json={"body": body})
     if id is not None:
-        return client.post(f"/api/workitem/{id}/comments", json={"body": body})
+        return client.post(f"/api/workitem/{path_segment(id)}/comments", json={"body": body})
     raise AtlasError("invalid_request", "pass id= to add a comment or comment_id= to edit one")
 
 
