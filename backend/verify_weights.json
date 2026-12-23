@@ -40,6 +40,7 @@
     "verify_idp_access_token.py": 7,
     "verify_landing_v2.py": 6,
     "verify_linked_password_fallback.py": 6,
+    "verify_login_pause.py": 5,
     "verify_loop_rails.py": 6,
     "verify_me_stats.py": 20,
     "verify_node_access.py": 4,

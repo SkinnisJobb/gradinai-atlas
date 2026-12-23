@@ -1144,8 +1144,8 @@ def _resolve_token(s: Session, raw: str) -> Optional[Principal]:
     # is what makes re-enabling them a deliberate, per-agent act. This is the
     # second line, for the routes that never pass through that command:
     #
-    #   * the login-throttle HARD DISABLE (`_record_login_failure`, below) sets
-    #     `disabled_at` on a person directly and has no idea agents exist;
+    #   * a person disabled by the login throttle before it stopped writing
+    #     `disabled_at` (it now only pauses password sign-in, `_fail_login`);
     #   * `bot link` can attach an agent to an ALREADY-disabled person, which no
     #     cascade will ever revisit;
     #   * anything that disables a row by hand.
@@ -2330,7 +2330,8 @@ def _do_login(request: Request, username: str, password: str, csrf_token: str,
             )
         decision = passwords.evaluate_throttle(state)
         if not decision.allowed:
-            _event(s, "throttle_engaged", ip=ip, user_agent=ua, reason="account_backoff")
+            _event(s, "throttle_engaged", ip=ip, user_agent=ua,
+                   reason="password_sign_in_paused" if decision.lockout else "account_backoff")
             s.commit()
             return _json(passwords.HTTP_TOO_MANY_REQUESTS,
                          {"error": "rate_limited", "detail": passwords.GENERIC_LOGIN_FAILURE_MESSAGE},
@@ -2441,11 +2442,14 @@ def _fail_login(s: Session, key: str, throttle_row: Optional[AuthLoginThrottle],
     _event(s, "login_fail", user_id=user.id if user else None, ip=ip, user_agent=ua,
            reason=reason, detail="failed_count=%d" % updated.failed_count)
 
-    # NIST SP 800-63B §3.2.2 SHALL: a hard cap exists. Behind the 300 s backoff
-    # it takes days to reach, so it is the compliance floor, not the mechanism.
-    if decision.hard_disable and user is not None and user.disabled_at is None:
-        user.disabled_at = _now()
-        _event(s, "lockout_engaged", user_id=user.id, ip=ip, reason="hard_disable_threshold")
+    # The long pause (passwords.py §5) is the throttle row's `retry_after`, already set above.
+    # NEVER `disabled_at`: whoever fails here is unauthenticated, and disabling the account
+    # would also stop its sessions, its agents and its SSO sign-in. The event is written once,
+    # on the failure that starts the pause, and for an unknown name too (with no user_id).
+    if decision.lockout and updated.failed_count == passwords.LOCKOUT_THRESHOLD:
+        _event(s, "lockout_engaged", user_id=user.id if user else None, ip=ip,
+               reason="password_sign_in_paused",
+               detail="until=%s" % updated.retry_after.isoformat(timespec="seconds"))
     s.commit()
 
     if not ip_decision.allowed:

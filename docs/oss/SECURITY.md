@@ -106,7 +106,9 @@ With project RBAC on, the caller's project role is checked as well. See
 under `ATLAS_PASSWORD_PEPPER`. The Argon2id parameters are RFC 9106's second recommended set:
 64 MiB, t=3, p=4. Candidate passwords are checked against a bundled list of breached passwords.
 Logins are throttled per account and per source address, and every success and failure is written
-to `auth_event`.
+to `auth_event`. After 100 consecutive failures for one name, password sign-in for that name pauses
+for 12 hours. The account itself is not disabled: its sessions, its agents and single sign-on carry
+on, and `atlas-admin user unlock` ends the pause early.
 
 **Sessions** use a 256-bit random id. The database stores only `HMAC(pepper, id)`, so a database
 leak yields no live session. The cookie is `__Host-atlas_session`, with `Secure`, `HttpOnly`,
