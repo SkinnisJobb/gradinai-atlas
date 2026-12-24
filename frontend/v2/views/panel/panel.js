@@ -21,7 +21,6 @@
 import { fetchJSON } from "../../core/api.js";
 import { prefs } from "../../core/prefs.js";
 import { isHub } from "../../core/graph-model.js";
-import { uniqueShorts } from "../../core/shortlabel.js";
 import { el, button, iconSvg, attChip, statusPill } from "../../ui/dom.js";
 import { runDiagrams } from "../../ui/md.js";
 import { renderOverview } from "./overview.js";
@@ -48,6 +47,12 @@ export function mountPanel(pane, store, ix) {
   /** @type {string} */
   let tab = prefs.recall("panel.tab", "overview");
   if (!TABS.includes(/** @type {any} */ (tab))) tab = "overview";
+
+  /** The id, and the short label the graph draws the node under, when it does. @param {string} id */
+  function idLine(id) {
+    const short = /** @type {Map<string, string>|null} */ (store.get().shorts)?.get(id);
+    return id + (short && short !== id ? "  ·  short: " + short : "");
+  }
 
   function render() {
     const id = /** @type {string|null} */ (store.get().selected);
@@ -77,8 +82,7 @@ export function mountPanel(pane, store, ix) {
       if (s.focus && isHub(ix, id, /** @type {string} */ (s.focus), { links: /** @type {any} */ (s.links) })) meta.append(el("span", "chip", "hub"));
     }
     head.append(meta);
-    const short = n ? uniqueShorts([{ ...n, parent: null }]).get(id) : null;
-    head.append(el("div", "pid", id + (short && short !== id ? "  ·  short: " + short : "")));
+    head.append(el("div", "pid", idLine(id)));
     const act = el("div", "pactions");
     const s0 = store.get();
     const fb = button(s0.focus === id ? "In focus" : "Focus here", () => store.set({ focus: id, scope: id }), "btn primary");
@@ -209,5 +213,10 @@ export function mountPanel(pane, store, ix) {
   }
 
   store.subscribe(["selected", "rev"], render);
+  // The graph draws other nodes: only the id line changes, so the open tab stays as it is.
+  store.subscribe(["shorts"], () => {
+    const line = pane.querySelector(".pid"), id = /** @type {string|null} */ (store.get().selected);
+    if (line && id) line.textContent = idLine(id);
+  });
   render();
 }

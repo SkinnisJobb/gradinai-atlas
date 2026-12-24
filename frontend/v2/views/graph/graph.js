@@ -4,7 +4,7 @@
 // It reads and writes only the store:
 // - It READS focus, steps, links, rel, work, selected, hover and stars.
 // - It WRITES focus (double-click, Enter, a crumb), selected and scope (a
-//   click) and hover (the pointer).
+//   click), hover (the pointer) and shorts (the short labels it draws).
 // The work board and the panel react to those writes; this file never calls
 // them. Layout and label placement are pure modules (layout.js, labels.js) with
 // tests. This file is the DOM and d3 wiring around them.
@@ -44,7 +44,7 @@ export function mountGraph(pane, store, ix, chrome) {
   const wc = (/** @type {string} */ id) => { if (!wcMemo.has(id)) wcMemo.set(id, workCounts(ix, id)); return wcMemo.get(id); };
 
   pane.replaceChildren();
-  const svgNode = /** @type {SVGSVGElement} */ (svgEl("svg", { class: "graph", role: "img", "aria-label": "Graph of Atlas nodes" }));
+  const svgNode = /** @type {SVGSVGElement} */ (svgEl("svg", { class: "graph", role: "group", "aria-label": "Graph of Atlas nodes" }));
   pane.append(svgNode, legend(), el("div", "graph-status", ""));
   const statusEl = /** @type {HTMLElement} */ (pane.querySelector(".graph-status"));
   const svg = d3.select(svgNode);
@@ -55,7 +55,8 @@ export function mountGraph(pane, store, ix, chrome) {
   pane.append(banner);
   /** @type {any} the /api/graph/path answer for store.path, once it arrives */
   let pathRes = null;
-  const gLabel = svg.append("g").attr("class", "labels");
+  // Hidden from screen readers: each node's own aria-label already says its full name.
+  const gLabel = svg.append("g").attr("class", "labels").attr("aria-hidden", "true");
   const measureCtx = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
   const fontFamily = getComputedStyle(document.body).fontFamily;
 
@@ -283,6 +284,7 @@ export function mountGraph(pane, store, ix, chrome) {
     const onWayUp = (/** @type {string} */ id) => id === L.focus || current.upstream.has(id);
     const line = (/** @type {any} */ l) => { const a = L.pos.get(l.s), b = L.pos.get(l.d); return L.hops ? `M${a.x},${a.y}L${b.x},${b.y}` : linkPath(a, b); };
     current.shorts = uniqueShorts(L.nodes.map((n) => ({ ...(/** @type {any} */ (ix.byId.get(n.id))), parent: n.parent })));
+    store.set({ shorts: current.shorts });
     gLabel.selectAll("g").remove();
 
     const guides = gGuide.selectAll("circle").data(L.radii.slice(1));

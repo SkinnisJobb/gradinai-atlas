@@ -23,6 +23,8 @@ import { FALLBACK_VOCABULARY } from "./vocabulary.js";
  * - `focus`: the centre of the graph (null means the roots).
  * - `scope`: what the work board shows.
  * - `hover`: the node under the pointer, in any pane.
+ * - `shorts`: the short label of each node the graph draws, by id. It depends on what
+ *   else is drawn, so the panel reads it here instead of deriving its own.
  * - `vocab`: the workitem types and ladder (core/vocabulary.js). app.js reads
  *   `/api/vocabulary` once at boot into it; until then, and if that read
  *   fails, it is FALLBACK_VOCABULARY (TASK-1391).
@@ -34,6 +36,7 @@ export const INITIAL = Object.freeze({
   hover: null,
   hoverFrom: null,
   steps: 2,
+  shorts: null,
   vocab: FALLBACK_VOCABULARY,
 });
 
