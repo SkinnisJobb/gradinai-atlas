@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import or_, select, text
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.orm import Session
 
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
@@ -1117,6 +1117,67 @@ def _guard_node_access(s: Session, node_id: str) -> JSONResponse | None:
     return JSONResponse({"error": f"unknown node {node_id!r}"}, status_code=404)
 
 
+def _node_id_taken(s: Session, node_id: str) -> JSONResponse | None:
+    """`None` if a new node may take the caller-supplied `node_id`, else the 409.
+
+    An id is taken while a node has it, and stays taken after that node is
+    deleted (`models_graph.node_id_retired`): its history is kept under the id,
+    and belongs to the node that made it.
+
+    A caller who may see the node is told it exists, and a caller with no
+    visibility restriction, who can read the delete event, is told the node was
+    deleted. Everybody else gets one answer for a node they cannot see and a node
+    that is gone, so the refusal does not say which of the two it is.
+    """
+    live = s.get(GraphNode, node_id) is not None
+    if not live and not models_graph.node_id_retired(s, node_id):
+        return None
+    visible_ids = _visible_node_ids(s)
+    if live and (visible_ids is None or node_id in visible_ids):
+        body = {"error": "node_exists", "detail": f"node {node_id!r} already exists"}
+    elif not live and visible_ids is None:
+        body = {"error": "node_id_retired", "field": "id",
+                "detail": f"node {node_id!r} was deleted, and its history is kept under that id; "
+                          "choose another id"}
+    else:
+        body = {"error": "node_exists",
+                "detail": f"the id {node_id!r} is in use or has been used before; "
+                          "choose another id"}
+    return JSONResponse(body, status_code=409)
+
+
+def _delete_node_access(s: Session, node_id: str, request: Request) -> None:
+    """Remove the grants and project role bindings of a node that is being deleted,
+    in the caller's transaction. Whatever `ATLAS_RBAC` says: a binding can be stored
+    while it is off.
+
+    ITS `node_visibility` MARK STAYS. The node's history outlives the node, and
+    `_visible_node_ids` answers "no restriction" when no private mark is left: the
+    mark is what keeps a private node's events to the callers who may read them.
+
+    Audited as the `routers.access` routes audit the same removals, in `auth_event`
+    and one event per account or group whose access went. Call before the commit.
+    """
+    G, B = models_auth.NodeGrant, models_auth.ProjectRoleBinding
+    principal = auth.current_principal.get()
+
+    def audit(event: str, detail: str, user_id: str | None = None) -> None:
+        auth._event(s, event, user_id=user_id,
+                    actor=principal.subject if principal is not None else None,
+                    ip=auth._client_ip(request), user_agent=auth._user_agent(request),
+                    detail=detail)
+
+    for uid in s.scalars(select(G.user_id).where(G.node_id == node_id).order_by(G.user_id)).all():
+        audit("node_grant_removed", "node=%s (node deleted)" % node_id, uid)
+    for kind, pid, role in s.execute(select(B.principal_kind, B.principal_id, B.role).where(
+            B.project_id == node_id).order_by(B.principal_kind, B.principal_id)).all():
+        audit("project_role_unbound",
+              "project=%s %s=%s role=%s (node deleted)" % (node_id, kind, pid, role),
+              pid if kind == models_auth.PRINCIPAL_USER else None)
+    s.execute(delete(G).where(G.node_id == node_id))
+    s.execute(delete(B).where(B.project_id == node_id))
+
+
 def _require_project_role(s: Session, node_ids, need: str,
                           root_needs: str | None = None) -> JSONResponse | None:
     """`None` if the caller holds project role `need` on every node's project,
@@ -1155,10 +1216,9 @@ def _bind_project_root_creator(s: Session, node_id: str, person_id: str | None,
     everyone who can see the node. The node's own `node.create` graph_event is
     unchanged. Call it before the route's commit, like every audit write here.
 
-    A row already there is RAISED to `owner`, never left lower: an id can be
-    re-created after a delete, and `_delete_node_dependents` does not remove
-    `project_role_binding` rows (it predates them), so the creator's old role on a
-    deleted node of the same id must not outrank this rule.
+    A row already there is RAISED to `owner`, never left lower. Deleting a node
+    removes its bindings (`_delete_node_access`), but a row can still outlive its
+    node: `ATLAS_RESEED` drops the graph and keeps this table.
     """
     if person_id is None:
         return

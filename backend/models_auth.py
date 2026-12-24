@@ -698,6 +698,8 @@ class NodeVisibility(VisibilityBase):
 #   * `node_id`  — the mark must OUTLIVE the node, because a boot ingest that
 #                  deletes and rebuilds a node must not silently un-grant it.
 #                  Same argument as NodeVisibility.node_id, same conclusion.
+#                  (`DELETE /api/node/{id}` is not a rebuild: it removes the
+#                  node's grants and role bindings, `deps._delete_node_access`.)
 #   * `user_id`  — this Base must not depend on the auth Base. A deleted
 #                  account leaves an orphan row, which grants nothing to
 #                  nobody: `_visible_node_ids` resolves grants by the CURRENT
@@ -727,7 +729,8 @@ class NodeGrant(VisibilityBase):
 # THEY ARE READ ONLY WHEN `ATLAS_RBAC=projects`. With the default `off` the
 # tables exist and are empty, and no code path selects from them
 # (`verify_rbac_off_unchanged.py` breaks every one of them on purpose to prove
-# it). `rbac.py` is the one reader.
+# it). `rbac.py` is the one reader that decides access; the access routes edit the
+# rows, and deleting a node removes its bindings, in either mode.
 #
 # Every id column is bare text with no FK, for NodeGrant's reasons: a project
 # id must outlive a node rebuild, and a row naming an account or group that is

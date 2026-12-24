@@ -25,9 +25,23 @@ set before `app` is imported, as a deployment would.
   C. SHARED BY DEFAULT IS TODAY'S REACH (board criterion 4). With every other
      setting at its default (`shared`, `editor`, implicit owner), RBAC on gives
      every principal of today's model exactly the visible set it has today
-     (against the frozen oracle), and the same write reach; the one expected
-     difference (ADR 0041 Adoption §3) is DELETE, which now needs `maintainer`,
-     and is printed rather than hidden.
+     (against the frozen oracle), and the same write reach; the two expected
+     differences are DELETE, which now needs `maintainer` (ADR 0041 Adoption
+     §3), and a grant on a LINKED agent that its person does not hold, which
+     adds nothing (rbac.py header §4). Both are asserted rather than hidden.
+
+  D. LINKS ACROSS THE SEAL. Ben's task is linked to A's nodes in every
+     direction. `GET /api/node/{id}` and the create and PATCH responses name
+     only the ends he may see, with nothing said about the rest, for his session
+     and his agent; the instance owner reads them all. A PATCH of `depends_on`
+     from Ben replaces the edges he can see and keeps the one he cannot.
+
+  E. HEALTH NAMES ONLY WHAT THE CALLER SEES. With a lowercase name and an
+     undeclared edge pair in each project, `GET /api/health` names Ben's own to
+     Ben and his agent and both to the instance owner; a drift with no example
+     he may see is still reported, without one. `token_warnings` names a
+     person's own agents, an agent itself, and everything to the owner and the
+     owner's admin-scoped agent.
 
     python verify_project_isolation.py
 """
@@ -67,7 +81,7 @@ import deps  # noqa: E402
 import rbac  # noqa: E402
 import settings  # noqa: E402
 from rbac_testkit import (  # noqa: E402
-    acting, bind, build_today_model, check, finish, mk_edge, mk_node, mk_user,
+    acting, bind, build_today_model, check, client, finish, mint, mk_edge, mk_node, mk_user,
     oracle_visible, resolver, sign_in,
 )
 
@@ -180,6 +194,115 @@ def section_a(ctx) -> None:
     check("search by ADR id finds nothing for Ben", sb.get("total") == 0, f"total={sb.get('total')}")
 
 
+def section_d(ctx) -> None:
+    print("\n-- D. a link to a node the caller may not see is left out --")
+    ben, bcsrf = sign_in("iso-ben")
+    mk_user("u-iso-ben-bot", "bot-iso-ben", is_service=True, person=BEN)
+    bot = client(mint("u-iso-ben-bot", ["read", "write"], "iso-ben-bot"))
+    made = []
+    for name in ("Ben one", "Ben two", "Ben three"):
+        r = ben.post("/api/workitem", json={"type": "task", "name": name, "binding": "iso-b-cap",
+                                            "depends_on": made[:1], "csrf_token": bcsrf})
+        check(f"setup: {name}", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+        made.append(r.json().get("id"))
+    check("the create response names the visible ends",
+          r.json().get("binding") == "iso-b-cap" and r.json().get("depends_on") == made[:1], r.text[:200])
+    one, two, three = made
+    hidden = ctx["task"]
+    with app.session() as s:
+        mk_edge(s, two, hidden, "depends_on")
+        mk_edge(s, hidden, two, "depends_on")
+        mk_edge(s, three, two, "depends_on")
+        mk_edge(s, two, "iso-a-cap", "serves")
+        s.commit()
+
+    def ends(c) -> dict:
+        d = c.get(f"/api/node/{two}").json()
+        return {k: [e["id"] for e in d[k]] for k in ("parents", "bindings", "dependencies", "dependants")}
+
+    seen = {"parents": [], "bindings": ["iso-b-cap"], "dependencies": [one], "dependants": [three]}
+    for who, c in (("Ben", ben), ("Ben's agent", bot)):
+        got = ends(c)
+        check(f"GET /api/node: {who} gets the visible ends only", got == seen, str(got))
+        text = c.get(f"/api/node/{two}").text
+        check(f"...and no id or name of A's ({who})", hidden not in text and "iso-a" not in text
+              and WORD not in text)
+    got = ends(ctx["owner"])
+    check("the instance owner gets every end", hidden in got["dependencies"] and hidden in got["dependants"]
+          and "iso-a-cap" in got["bindings"], str(got))
+
+    r = bot.patch(f"/api/workitem/{two}", json={"name": "Ben two, renamed"})
+    check("a PATCH response names the visible ends only", r.status_code == 200
+          and r.json().get("depends_on") == [one] and hidden not in r.text, f"{r.status_code} {r.text[:200]}")
+    r = bot.patch(f"/api/workitem/{two}", json={"depends_on": []})
+    check("clearing depends_on clears what the caller can see", r.status_code == 200
+          and r.json().get("depends_on") == [], f"{r.status_code} {r.text[:200]}")
+    got = ends(ctx["owner"])["dependencies"]
+    check("...and keeps the edge it was not shown", got == [hidden], str(got))
+
+
+def section_e(ctx) -> None:
+    print("\n-- E. /api/health names only what the caller may see --")
+    ben, _ = sign_in("iso-ben")
+    ann, _ = sign_in("iso-ann")
+    mk_user("u-iso-ann-bot", "bot-iso-ann", is_service=True, person=ANN)
+    mk_user("u-iso-owner-bot", "bot-iso-owner", is_service=True, person=OWNER)
+    # The labelled tokens are never presented, so each one is a `never_used` warning.
+    for uid, label in (("u-iso-ann-bot", "iso-ann-label"), ("u-iso-ben-bot", "iso-ben-label"),
+                       ("u-iso-owner-bot", "iso-owner-label")):
+        mint(uid, ["read"], label)
+    bot = client(mint("u-iso-ben-bot", ["read"], "iso-ben-used"))
+    owner_bot = client(mint("u-iso-owner-bot", ["read", "admin"], "iso-owner-used"))
+    with app.session() as s:
+        mk_node(s, "iso-a-low", "capability", f"lowercase {WORD}")
+        mk_node(s, "iso-b-low", "capability", "lowercase b")
+        mk_node(s, "iso-b-epic", "epic", "Epic B")
+        s.flush()
+        mk_edge(s, "iso-a", "iso-a-low")
+        mk_edge(s, "iso-b", "iso-b-low")
+        mk_edge(s, "iso-b-epic", "iso-b-cap", "works_on")
+        # `contains` from a workitem to an object: declared for neither hierarchy.
+        mk_edge(s, ctx["task"], "iso-a-low")
+        s.commit()
+
+    def pair(body) -> dict:
+        return next((w for w in body["edge_type_warnings"] if w["reason"] == "pair_not_declared"
+                     and (w["edge_type"], w["src_family"]) == ("contains", "workitem")), {})
+
+    def names(body) -> set:
+        return {w["id"] for w in body["name_register_warnings"]} & {"iso-a-low", "iso-b-low"}
+
+    def labels(body) -> set:
+        return {w["label"] for w in body["token_warnings"] if (w["label"] or "").endswith("-label")}
+
+    owner_body = ctx["owner"].get("/api/health").json()
+    check("the owner: both names, the example edge", names(owner_body) == {"iso-a-low", "iso-b-low"}
+          and (pair(owner_body).get("example_edge") or {}).get("dst") == "iso-a-low",
+          str(pair(owner_body))[:200])
+    check("the owner: every token", labels(owner_body) == {"iso-ann-label", "iso-ben-label", "iso-owner-label"},
+          str(labels(owner_body)))
+    check("...and so does the owner's admin-scoped agent", labels(owner_bot.get("/api/health").json())
+          == labels(owner_body))
+    for who, c in (("Ben", ben), ("Ben's agent", bot)):
+        r = c.get("/api/health")
+        body = r.json()
+        check(f"{who}: the same fields as the owner", set(body) == set(owner_body), str(sorted(body)))
+        check(f"{who}: only the name in his project", names(body) == {"iso-b-low"}, str(names(body)))
+        w = pair(body)
+        check(f"{who}: the drift is reported, with no example", w.get("count") == pair(owner_body).get("count")
+              and w.get("example_edge", "absent") is None, str(w)[:200])
+        check(f"{who}: nothing of A's in the response", "iso-a" not in r.text and WORD not in r.text
+              and ctx["task"] not in r.text)
+        check(f"{who}: only his own agent's token", labels(body) == {"iso-ben-label"}, str(labels(body)))
+    check("Ann: her own agent's token", labels(ann.get("/api/health").json()) == {"iso-ann-label"})
+    with app.session() as s:
+        mk_edge(s, "iso-b-epic", "iso-b-low")
+        s.commit()
+    got = pair(ben.get("/api/health").json()).get("example_edge") or {}
+    check("with an edge Ben can see, that one is his example",
+          (got.get("src"), got.get("dst")) == ("iso-b-epic", "iso-b-low"), str(got))
+
+
 def section_b(ctx) -> None:
     print("\n-- B. the ADR registry and search inherit RBAC from the resolver --")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -222,6 +345,12 @@ def section_c() -> None:
             # The isolation fixture above lives in the same database: its two
             # PRIVATE-by-binding projects are out of scope for this comparison.
             scope = {i for i in all_ids if not i.startswith("iso-") and not i.startswith("TASK-")}
+            if name.startswith("alice-bot"):
+                # Granted to the agent and not to Alice: today's reach, not RBAC's.
+                own = {"t-other-private", "t-other-cap"}
+                check(f"{name}: a grant its person does not hold adds nothing",
+                      own <= norm(want) and not own & norm(got), str(sorted(own & norm(got))))
+                scope -= own
             check(f"{name}: visible set equals today's", norm(got) & scope == norm(want) & scope,
                   f"diff {sorted((norm(got) ^ norm(want)) & scope)[:6]}")
         alice = principals["alice"]
@@ -249,4 +378,6 @@ if __name__ == "__main__":
     section_a(ctx)
     section_b(ctx)
     section_c()
+    section_d(ctx)
+    section_e(ctx)
     finish()
