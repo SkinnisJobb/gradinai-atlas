@@ -1054,10 +1054,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
                                f"this type yet) — see the id-scheme decision"},
                     status_code=400,
                 )
-            node_id = body.id
-            taken = _node_id_taken(s, node_id)
-            if taken is not None:
-                return taken
+            node_id = body.id  # whether it is free is asked last, below
 
         # ACCESS FILTER (STORY-atlas-access-admin). Every id this route accepts
         # from the caller — parent, binding, depends_on — is resolved through
@@ -1085,7 +1082,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
             # minted. A parent outside the workitem types is left to the family
             # check below (409 family_mismatch, unchanged). Self and cycle cannot
             # arise for a node that does not exist yet (an existing id is a 409
-            # above), so only the order can refuse here.
+            # below), so only the order can refuse here.
             if parent_node.type in WORK_HIERARCHY_RANK:
                 order_err = _check_work_parent(s, None, body.type, parent_node)
                 if order_err is not None:
@@ -1174,14 +1171,13 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
             priority=priority, labels=labels,
             origin="atlas",  # provenance: authored through the API, not a file
         )
-        s.add(n)
         try:
-            s.flush()
+            models_graph.validate_node(s, n)
         except ValueError as exc:
             s.rollback()
             return _attribute_validation_response(exc)
 
-        # -- family rules, now that both endpoints are real rows -------------
+        # -- family rules ----------------------------------------------------
         if parent_node is not None:
             fam_err = _check_family(s, WORK_HIERARCHY_EDGE_TYPE, WORK_HIERARCHY_FAMILY_RULE, parent_node, n)
             if fam_err is not None:
@@ -1192,6 +1188,16 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
             if fam_err is not None:
                 s.rollback()
                 return fam_err
+
+        # -- a caller-supplied id, LAST ---------------------------------------
+        # Every other refusal comes first, so a request that would be refused
+        # anyway gets the same answer whether or not its id is in use.
+        if body.type != "task":
+            taken = _node_id_taken(s, node_id)
+            if taken is not None:
+                return taken
+        s.add(n)
+        s.flush()
 
         for i, text in enumerate(body.acceptance or []):
             s.add(models_graph.AcceptanceCriterion(node_id=node_id, position=i, text=text))
