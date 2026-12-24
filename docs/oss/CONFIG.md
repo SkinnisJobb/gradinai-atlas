@@ -10,7 +10,7 @@ audience: operations-security
 Atlas is configured with `ATLAS_*` environment variables. In the OSS install they live in
 `deploy/oss/.env` (copied from `deploy/oss/.env.example`), which compose reads for its own
 `${...}` and passes to atlas-api and atlas-mcp. This page lists every variable the code
-reads (98), grouped by area, and then the ones only the compose file reads.
+reads (101), grouped by area, and then the ones only the compose file reads.
 
 How to read an entry:
 
@@ -31,9 +31,9 @@ How to read an entry:
 
 ## Areas
 
-- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (16)
+- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (18)
 - [Secrets](#secrets) (4)
-- [Sign-in: local accounts, OIDC and OAuth](#sign-in-local-accounts-oidc-and-oauth) (25)
+- [Sign-in: local accounts, OIDC and OAuth](#sign-in-local-accounts-oidc-and-oauth) (26)
 - [Access control (RBAC)](#access-control-rbac) (4)
 - [TLS and the internal hop](#tls-and-the-internal-hop) (6)
 - [Retrieval add-on](#retrieval-add-on) (15)
@@ -55,7 +55,9 @@ How to read an entry:
 | [`ATLAS_LANDING`](#atlas_landing) | `v1` | commented out | no | atlas-api |
 | [`ATLAS_LEGACY_V0`](#atlas_legacy_v0) | `0` | set | no | atlas-api |
 | [`ATLAS_LOGIN_ORIGINS`](#atlas_login_origins) | - | commented out | no | atlas-api |
+| [`ATLAS_PRIVACY_COMPANY_NOTE`](#atlas_privacy_company_note) | - | commented out | no | atlas-api |
 | [`ATLAS_PRIVACY_CONTACT`](#atlas_privacy_contact) | - | set | no | atlas-api |
+| [`ATLAS_PRIVACY_CONTROLLER`](#atlas_privacy_controller) | - | commented out | no | atlas-api |
 | [`ATLAS_PRIVACY_HOSTING`](#atlas_privacy_hosting) | - | set | no | atlas-api |
 | [`ATLAS_PRODUCT_NAME`](#atlas_product_name) | - | set | no | atlas-api |
 | [`ATLAS_PUBLIC_DOCS`](#atlas_public_docs) | `0` | set | no | atlas-api |
@@ -135,6 +137,16 @@ Derived from ATLAS_PUBLIC_URL while unset; set them only to widen or narrow that
 - **Secret:** no
 - **Read by:** atlas-api
 
+### `ATLAS_PRIVACY_COMPANY_NOTE`
+
+One sentence shown after that name on the privacy page, as plain text, such as a registration number or a postal address. Unset, nothing is shown.
+
+- **Allowed:** text
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `Example Company Ltd is registered in Exampleland under number 000000-0000.` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
 ### `ATLAS_PRIVACY_CONTACT`
 
 The mailbox the privacy page names, and the product's display name. *(This comment covers `ATLAS_PRODUCT_NAME` too.)*
@@ -145,9 +157,19 @@ The mailbox the privacy page names, and the product's display name. *(This comme
 - **Secret:** no
 - **Read by:** atlas-api
 
+### `ATLAS_PRIVACY_CONTROLLER`
+
+Who the privacy page says holds the data, as plain text: your organisation's name. Unset, it says "The operator of this install".
+
+- **Allowed:** text
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `Example Company Ltd` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
 ### `ATLAS_PRIVACY_HOSTING`
 
-Where the privacy page says the data is hosted, as plain text. Describe your own hosting: the code's default describes a different install, so leaving it unset states something false about yours.
+Where the privacy page says the data is hosted, as plain text. Describe your own hosting: unset, the page says that the operator has not described it yet.
 
 - **Allowed:** text
 - **Default:** not shown for a text setting; see the OSS install's value
@@ -303,6 +325,7 @@ Set by the compose file to files init-secrets.sh writes; never put a value here:
 | [`ATLAS_OIDC_STEP_UP`](#atlas_oidc_step_up) | `off` | commented out | no | atlas-api |
 | [`ATLAS_OIDC_STEP_UP_MAX_AGE_SECONDS`](#atlas_oidc_step_up_max_age_seconds) | `300` | commented out | no | atlas-api |
 | [`ATLAS_OIDC_TOKEN_AUTH`](#atlas_oidc_token_auth) | `client_secret_basic` | commented out | no | atlas-api |
+| [`ATLAS_PASSWORD_CONTEXT_WORDS`](#atlas_password_context_words) | - | commented out | no | atlas-api |
 
 ### `ATLAS_AUTH_PROVIDERS`
 
@@ -552,6 +575,16 @@ Or a key instead of a secret (Entra: a certificate credential; KEY_ID is its bas
 - **Allowed:** `client_secret_basic`, `client_secret_post`, `private_key_jwt`
 - **Default:** `client_secret_basic`
 - **OSS install:** not set; `.env.example` shows `client_secret_basic`, `private_key_jwt` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
+### `ATLAS_PASSWORD_CONTEXT_WORDS`
+
+Your own words that a new password may not contain, comma-separated, such as your organisation's name. They are added to the built-in word (atlas), upper and lower case count as the same, and each needs at least 3 characters. Checked when a password is set or changed, never at sign-in.
+
+- **Allowed:** comma-separated values
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `examplecompany` commented out
 - **Secret:** no
 - **Read by:** atlas-api
 

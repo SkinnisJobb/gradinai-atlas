@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from . import oauth_resource
+from . import oauth_resource, settings
 from .caller_auth import RequireCallerToken
 from .mcp_server import mcp
 
@@ -38,6 +38,31 @@ log = logging.getLogger("atlas-mcp")
 async def lifespan(_app: FastAPI):
     async with mcp.session_manager.run():
         yield
+
+
+class NameRefusalSetting:
+    """ASGI wrapper: when the SDK refuses a request's Host (421) or Origin (403), log which
+    setting holds the list. The answer to the client is passed through untouched, and the SDK's
+    own line just before this one carries the refused value. Nothing else inside the mount
+    answers 421 or 403: the caller gate is outside this wrapper.
+    """
+
+    SETTINGS = {421: ("Host", settings.ALLOWED_HOSTS_ENV, settings.DEFAULT_ALLOWED_HOSTS),
+                403: ("Origin", settings.ALLOWED_ORIGINS_ENV, settings.DEFAULT_ALLOWED_ORIGINS)}
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def watch(message):
+            if message["type"] == "http.response.start" and message["status"] in self.SETTINGS:
+                header, name, default = self.SETTINGS[message["status"]]
+                in_force = {421: settings.ALLOWED_HOSTS, 403: settings.ALLOWED_ORIGINS}[message["status"]]
+                log.warning("refused a request whose %s header is not in %s%s: add the name clients "
+                            "use to reach atlas-mcp", header, name,
+                            " (still the built-in default list)" if in_force == default else "")
+            await send(message)
+        await self.app(scope, receive, watch)
 
 
 app = FastAPI(title="Atlas MCP", version="0.1.0", lifespan=lifespan)
@@ -54,7 +79,7 @@ oauth_resource.install(app)
 
 # Every request under /mcp/ passes the caller gate first: no valid Bearer token, a
 # 401 and no MCP session, no tool. /health above stays open for the healthcheck.
-app.mount("/mcp", RequireCallerToken(mcp.streamable_http_app()))
+app.mount("/mcp", RequireCallerToken(NameRefusalSetting(mcp.streamable_http_app())))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ file holds only values.
 This is the neutral distribution. It names no real host: the TLS door is an
 example.test name, and there are no default deploy commands. An operator sets their
 own through the environment (ATLAS_MCP_ALLOWED_HOSTS, ATLAS_MCP_ALLOWED_ORIGINS,
-ATLAS_DEPLOY_HINT_*; docs/oss/CONFIG.md), or replaces this file in their own build.
+ATLAS_DEPLOY_HINT_*; docs/oss/CONFIG.md), and never needs to edit this file.
 
 backend/distribution.py is atlas-api's counterpart. The deploy-hint values here must
 equal the ones there: backend/verify_deploy_status.py compares the two settings modules.

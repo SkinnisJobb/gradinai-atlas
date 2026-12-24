@@ -89,6 +89,8 @@ diff .env.example .env    # the whole of what your install changed
 `ATLAS_PRIVACY_HOSTING`, where your privacy page says the data is hosted, has a usable default:
 one PostgreSQL database on your own server, not copied to a third party. That is true of this
 install as it stands, so change it (one plain-text paragraph) only if it is not true for you.
+`ATLAS_PRIVACY_CONTROLLER` puts your organisation's name on the same page, which otherwise says
+"The operator of this install".
 
 `ATLAS_PUBLIC_URL` matters most: the login origins, the hosts on which an agent's Bearer token is
 honoured, and the OIDC redirect URI are all derived from it. Keep it in step with
