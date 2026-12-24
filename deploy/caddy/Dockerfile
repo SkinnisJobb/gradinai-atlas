@@ -21,18 +21,19 @@
 # either, re-resolve with `docker pull caddy:2 && docker image inspect caddy:2
 # --format '{{index .RepoDigests 0}}'` and record the version here.
 # Tag added (TASK-1365): digest unchanged, read on the server 2026-10-25; its image config says CADDY_VERSION=v2.11.4.
-FROM caddy:2.11.9-builder@sha256:debf8261e1329521375b2b780e854f0fd0f34d47d866df1cd31647f21b139257 AS builder
+FROM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS builder
 # go-jose forced to v4.1.6 (TASK-1434): CVE-2026-116587 (HIGH, DoS parsing an RSA JWK), and the
 # Caddy 2.11.7 dependency graph resolves v4.1.5. `--replace` writes a go.mod replace directive to an
 # exact tag, so the build stays reproducible and only that one module moves; Caddy and the plugin
 # are unchanged. Drop this flag once the Caddy release pinned above requires go-jose >= 4.1.6.
-# x/net forced to v0.62.0 (2026-11-10) the same way: CVE-2026-78661 (HIGH, x/net/html DoS, fixed in
-# 0.62.0) and CVE-2026-78669 (HIGH, fixed in 0.60.0); Caddy 2.11.7 resolves v0.59.0. Drop the flag
-# once the Caddy release pinned above requires x/net >= 0.62.0.
-RUN xcaddy build --with github.com/caddy-dns/cloudflare     --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6     --replace golang.org/x/net=golang.org/x/net@v0.62.0
+# x/net forced to v0.64.0 (2026-12-23) the same way: CVE-2026-97044 (HIGH, fixed in 0.64.0); Caddy
+# 2.11.9 requires v0.60.0. klauspost/compress forced to v1.20.2: CVE-2026-116591 (HIGH, fixed in
+# 1.20.2); Caddy 2.11.9 requires v1.20.1. Drop each flag once the
+# Caddy release pinned above requires at least that version.
+RUN xcaddy build --with github.com/caddy-dns/cloudflare     --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6     --replace golang.org/x/net=golang.org/x/net@v0.64.0     --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2
 
 # Tag added (TASK-1365): digest unchanged, read on the server 2026-10-25; its image config says CADDY_VERSION=v2.11.4.
-FROM caddy:2.11.9@sha256:05d7be1eb161002c57802c6e55758fb833decec4de0ad085a91306d42c7dba41
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 # curl is not used here: no healthcheck, Caddyfile or test calls it inside a caddy container
 # (atlas-tls checks itself with busybox `nc`), and only curl depends on libcurl. Removed rather

@@ -25,7 +25,7 @@ import re
 
 import httpx
 
-from .client import client
+from .client import client, path_segment
 from .envelope import AtlasError, envelope
 
 # --------------------------------------------------------------------------- #
@@ -110,7 +110,7 @@ def _delete(path: str, payload: dict | None = None, params: dict | None = None) 
 
 def _get_node_or_none(node_id: str) -> dict | None:
     try:
-        return client.get(f"/api/node/{node_id}")
+        return client.get(f"/api/node/{path_segment(node_id)}")
     except AtlasError as e:
         if e.error_type == "not_found":
             return None
@@ -186,7 +186,7 @@ def _node_write_impl(id: str, type: str | None, name: str | None, summary: str |
         if key is not _KEY_UNSET:
             # POST /api/node takes no key: it is set on the node that now exists,
             # with PATCH's own checks (STORY-oss-12).
-            keyed = _patch(f"/api/node/{id}", {"key": key})
+            keyed = _patch(f"/api/node/{path_segment(id)}", {"key": key})
             keyed["_mcp_action"] = "created"
             return keyed
         return created
@@ -221,7 +221,7 @@ def _node_write_impl(id: str, type: str | None, name: str | None, summary: str |
         result["_mcp_note"] = "node already exists and no fields were supplied to change"
         return result
 
-    patched = _patch(f"/api/node/{id}", patch)
+    patched = _patch(f"/api/node/{path_segment(id)}", patch)
     patched["_mcp_action"] = "patched"
     return patched
 
@@ -269,7 +269,7 @@ def _edge_write_impl(src: str, dst: str, edge_type: str, directed: bool) -> dict
 
 
 def _edge_delete_impl(edge_id: int) -> dict:
-    return _delete(f"/api/edge/{edge_id}")
+    return _delete(f"/api/edge/{path_segment(edge_id)}")
 
 
 # --------------------------------------------------------------------------- #
@@ -290,7 +290,7 @@ def _doc_write_impl(node_id: str, path: str, content: str | None, publish: bool)
             "the two acts are independent and this call asked for neither.",
         )
 
-    node = client.get(f"/api/node/{node_id}")
+    node = client.get(f"/api/node/{path_segment(node_id)}")
     attrs = dict(node.get("attributes") or {})
     docs = list(attrs.get("docs") or [])
     already_published = any(isinstance(d, dict) and d.get("path") == path for d in docs)
@@ -299,7 +299,7 @@ def _doc_write_impl(node_id: str, path: str, content: str | None, publish: bool)
 
     content_written = False
     if content is not None:
-        put_resp = _put(f"/api/node/{node_id}/doc", {"path": path, "content": content})
+        put_resp = _put(f"/api/node/{path_segment(node_id)}/doc", {"path": path, "content": content})
         content_written = True
         result["content_written"] = True
         result["created"] = put_resp.get("created")
@@ -345,7 +345,7 @@ def _doc_write_impl(node_id: str, path: str, content: str | None, publish: bool)
     entry = {"path": path, "kind": "architecture", "title": path.rsplit("/", 1)[-1]}
     docs.append(entry)
     attrs["docs"] = docs
-    _patch(f"/api/node/{node_id}", {"attributes": attrs})
+    _patch(f"/api/node/{path_segment(node_id)}", {"attributes": attrs})
     result["publish_action"] = "added"
     result["published"] = True
     result["docs_entry"] = entry
@@ -403,7 +403,7 @@ def _intent_create_impl(node_id: str, slug: str, kind: str, title: str, statemen
         payload["position"] = position
 
     try:
-        return _post(f"/api/node/{node_id}/intent", payload)
+        return _post(f"/api/node/{path_segment(node_id)}/intent", payload)
     except AtlasError as e:
         if e.error_type == "conflict":
             # A duplicate (node_id, slug) is a real answer, not a failure —
@@ -436,7 +436,7 @@ def _intent_patch_impl(intent_id: int, slug: str | None, kind: str | None, title
         raise AtlasError("invalid_request", "nothing to change: pass at least one field")
 
     try:
-        return _patch(f"/api/intent/{intent_id}", payload)
+        return _patch(f"/api/intent/{path_segment(intent_id)}", payload)
     except AtlasError as e:
         if e.error_type == "conflict":
             return {"already_present": True, "intent_id": intent_id, "detail": str(e)}
@@ -466,7 +466,7 @@ def _intent_delete_impl(intent_id: int) -> dict:
     # DELETE /api/intent/{n} requires a JSON body (IntentDelete has no
     # server-side default on this route, unlike /api/edge/{id}) — a bodyless
     # call gets 422, not 200. `{}` satisfies it (every field is optional).
-    return _delete(f"/api/intent/{intent_id}", payload={})
+    return _delete(f"/api/intent/{path_segment(intent_id)}", payload={})
 
 
 # --------------------------------------------------------------------------- #
@@ -521,6 +521,8 @@ def _delete_node_impl(node_id: str, expected_edge_count: int | None) -> dict:
             "cascade that also removes acceptance criteria, results, documents and intents.",
         )
 
+    path_segment(node_id)  # an id no path can carry is refused before any request
+
     # Establish the real count with a READ first. Two reasons this comes before
     # any DELETE: it works on a token without `admin` (so the guardrail cannot
     # silently degrade into a 403), and a mismatch is then refused without a
@@ -535,7 +537,7 @@ def _delete_node_impl(node_id: str, expected_edge_count: int | None) -> dict:
             "really what you intend to remove.",
         )
 
-    status, body = _raw("DELETE", f"/api/node/{node_id}", params={})
+    status, body = _raw("DELETE", f"/api/node/{path_segment(node_id)}", params={})
     if status == 404:
         raise AtlasError("not_found", (body or {}).get("error") or f"unknown node {node_id!r}")
     if status == 401:
@@ -555,7 +557,7 @@ def _delete_node_impl(node_id: str, expected_edge_count: int | None) -> dict:
                 f"with expected_edge_count={real_count} if that is really what you intend to "
                 "remove.",
             )
-        status2, body2 = _raw("DELETE", f"/api/node/{node_id}", params={"cascade": 1})
+        status2, body2 = _raw("DELETE", f"/api/node/{path_segment(node_id)}", params={"cascade": 1})
         if status2 != 200:
             raise AtlasError(
                 f"http_{status2}",
@@ -569,7 +571,7 @@ def _delete_node_impl(node_id: str, expected_edge_count: int | None) -> dict:
 
 
 def _delete_doc_impl(node_id: str, path: str) -> dict:
-    node = client.get(f"/api/node/{node_id}")
+    node = client.get(f"/api/node/{path_segment(node_id)}")
     attrs = dict(node.get("attributes") or {})
     docs = list(attrs.get("docs") or [])
     entry_present = any(isinstance(d, dict) and d.get("path") == path for d in docs)
@@ -584,13 +586,13 @@ def _delete_doc_impl(node_id: str, path: str) -> dict:
     if entry_present:
         remaining = [d for d in docs if not (isinstance(d, dict) and d.get("path") == path)]
         attrs["docs"] = remaining
-        _patch(f"/api/node/{node_id}", {"attributes": attrs})
+        _patch(f"/api/node/{path_segment(node_id)}", {"attributes": attrs})
         removed_entry = True
 
     content_deleted = False
     note = None
     try:
-        _delete(f"/api/node/{node_id}/doc", params={"path": path})
+        _delete(f"/api/node/{path_segment(node_id)}/doc", params={"path": path})
         content_deleted = True
     except AtlasError as e:
         if e.error_type == "not_found":

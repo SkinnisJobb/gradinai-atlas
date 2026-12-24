@@ -670,8 +670,7 @@ def section_g() -> None:
     # THE ROUTE THE CASCADE CANNOT SEE. `bot link` attaches an agent to an
     # already-disabled person, and no `user disable` will ever revisit it — the
     # cascade already ran. `auth._resolve_token` checking the person is what
-    # closes it, and the same second line covers the login-throttle hard-disable
-    # (`_record_login_failure` stamps `disabled_at` on a person directly).
+    # closes it, and the same second line covers any row disabled outside that command.
     with app.session() as s:
         s.get(AuthUser, "u-g-person").disabled_at = datetime.now(timezone.utc)
         s.get(AuthUser, "u-g-loner").person_user_id = "u-g-person"

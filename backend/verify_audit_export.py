@@ -29,7 +29,14 @@ the REAL routes and the REAL auth gate, against a disposable Postgres (`testdb`)
      /api/context call is ONE row (its inner search records nothing), while a direct
      /api/search still records its own. Off, the ids are never even built. Every
      `record_read` call in the source names a template in AUDITED_READ_ROUTES, and
-     every template there is a live GET route that has a call.
+     every template there is a live route that has a call.
+  H. every content read is audited: /api/graph/tree, /api/events, /api/setup, an item's
+     acceptance proposal, and a PATCH of a workitem or an intent that applies nothing
+     (which leaves no graph_event). Off: no row, the same body. On: ONE row with the ids
+     served; a session writes none; a PATCH that applies a field writes a graph_event and
+     no row; a row that cannot be written is an error and no content. Then the route
+     table: every live GET under /api is in AUDITED_READ_ROUTES or in NOT_AUDITED with a
+     reason, never both, so a new route cannot be left unclassified.
 
 Run (from a venv with the backend requirements installed):
     python verify_audit_export.py
@@ -688,8 +695,225 @@ def section_g(token, token_id) -> None:
     from route_table import live_routes  # TASK-1361: app.routes is no longer flat
     live = {f"{m} {r.path}" for r in live_routes(app.app) if getattr(r, "path", None)
             for m in (getattr(r, "methods", None) or ())}
-    check("every AUDITED_READ_ROUTES template is a live GET route",
+    check("every AUDITED_READ_ROUTES template is a live route",
           listed <= live, str(sorted(listed - live)))
+
+
+# --------------------------------------------------------------------------- #
+# H. every content read is audited, and every GET is classified
+# --------------------------------------------------------------------------- #
+#: Every GET under /api that `record_read` does not cover, and why. A new GET belongs here
+#: or in `audit_log.AUDITED_READ_ROUTES`: a route that returns a node, or text or ids taken
+#: from one, to a token caller is recorded; one that cannot is listed with its reason.
+_V0 = "the v0 component tables, a separate store that no graph node is in"
+_PERSON = "a person's browser session only; a token is refused"
+NOT_AUDITED = {
+    "GET /api/health": "service status: counts and registry warnings; no prose",
+    "GET /api/vocabulary": "the legal types, edges and statuses; no node",
+    "GET /api/tree": _V0,
+    "GET /api/summary": _V0,
+    "GET /api/priority": _V0,
+    "GET /api/goals": _V0,
+    "GET /api/me": "the caller's own account",
+    "GET /api/me/stats": "numbers about the caller's own person; no node id or text",
+    "GET /api/me/agent-credentials": "the caller's own credentials",
+    "GET /api/me/github": _PERSON,
+    "GET /api/me/github/start": _PERSON,
+    "GET /api/me/github/callback": _PERSON,
+    "GET /api/people": "account ids and names; `for` narrows the list and returns no node",
+    "GET /api/access": _PERSON,
+    "GET /api/access/groups": _PERSON,
+    "GET /api/access/projects": _PERSON,
+    "GET /api/auth-events": _PERSON,
+    "GET /api/crunch": _PERSON,
+    "GET /api/crunch/banner": _PERSON,
+    "GET /api/config": "the instance's settings; no node",
+    "GET /api/retrieval/status": _PERSON,
+    "GET /api/audit/export": "the audit trail itself, for an owner; recording it would grow "
+                             "the log by reading it (routers/audit.py)",
+}
+
+
+def _tree_ids(body: dict) -> list:
+    out: list = []
+
+    def walk(n):
+        out.append(n["id"])
+        for kid in n["children"]:
+            walk(kid)
+    for root in body["roots"]:
+        walk(root)
+    return list(dict.fromkeys(out))
+
+
+def _event_ids(body: dict) -> list:
+    return list(dict.fromkeys(i for e in body["items"]
+                              for i in (e["node_id"], e["related_node_id"]) if i))
+
+
+def section_h(write_token, write_token_id, owner_admin_token) -> None:
+    print("\n-- H. every content read is audited, and every GET is classified --")
+    import setup_guide
+    from models_adr import AdrRecord
+    from models_graph import NodeIntent
+    from models_setup import SetupAnswer
+    c = _client()
+    with app.session() as s:
+        intent_id = s.scalar(select(NodeIntent.id).where(NodeIntent.node_id == G_PROJ))
+        s.add(SetupAnswer(topic_id=setup_guide.load_question_set()["topics"][0]["id"],
+                          question_set_version="1", answers={"q": "a"},
+                          project_node_id=G_PROJ, adr_id=G_ADR,
+                          answered_at=datetime.now(timezone.utc)))
+        s.commit()
+        check("setup: the answered topic's ADR is on the project",
+              s.scalar(select(AdrRecord.project_node_id).where(AdrRecord.adr_id == G_ADR)) == G_PROJ)
+
+    def events() -> int:
+        with app.session() as s:
+            return s.scalar(select(func.count()).select_from(GraphEvent))
+
+    def call(method, path, *, token=write_token, params=None, body=None):
+        return c.request(method, path, params=params, json=body,
+                         headers=_bearer(token, "atlas_get", "rid-h"))
+
+    # An event about a node, and an edge event that names two.
+    r = call("PATCH", f"/api/workitem/{G_TASK}", body={"acceptance": ["first criterion"]})
+    if r.status_code == 403:  # the acceptance rail: a token may only propose
+        r = call("POST", f"/api/workitem/{G_TASK}/acceptance-proposal",
+                 body={"acceptance": ["first criterion"]})
+    check("setup: a change to the task's acceptance", r.status_code in (200, 201),
+          f"{r.status_code} {r.text[:160]}")
+    r = call("POST", "/api/edge", body={"src": G_TASK, "dst": G_STORY, "edge_type": "depends_on"})
+    check("setup: an edge event", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+
+    item, prop = f"/api/workitem/{G_TASK}", "/api/workitem/{workitem_id}"
+    # (label, method, path, params, body, token, route, the ids the answer serves)
+    cases = [
+        ("tree", "GET", "/api/graph/tree", None, None, write_token, "GET /api/graph/tree",
+         _tree_ids),
+        ("events", "GET", "/api/events", {"node_id": G_TASK}, None, write_token,
+         "GET /api/events", _event_ids),
+        ("events, empty page", "GET", "/api/events", {"node_id": "ae-nope"}, None, write_token,
+         "GET /api/events", _event_ids),
+        ("proposal", "GET", item + "/acceptance-proposal", None, None, write_token,
+         "GET " + prop + "/acceptance-proposal", lambda b: [b["node_id"]]),
+        ("setup", "GET", "/api/setup", None, None, owner_admin_token, "GET /api/setup",
+         lambda b: [G_PROJ]),
+        ("empty workitem PATCH", "PATCH", item, None, {}, write_token, "PATCH " + prop,
+         lambda b: [b["id"]]),
+        ("workitem PATCH, attributes null", "PATCH", item, None, {"attributes": None},
+         write_token, "PATCH " + prop, lambda b: [b["id"]]),
+        ("workitem PATCH, unknown key only", "PATCH", item, None, {"nonsense": 1}, write_token,
+         "PATCH " + prop, lambda b: [b["id"]]),
+        ("empty intent PATCH", "PATCH", f"/api/intent/{intent_id}", None, {}, write_token,
+         "PATCH /api/intent/{intent_id}", lambda b: [b["node_id"]]),
+    ]
+    for lbl, method, path, params, body, token, route, served in cases:
+        _clear_reads()
+        n = events()
+        off = call(method, path, token=token, params=params, body=body)
+        check(f"{lbl}: 200 with auditing off, and no row",
+              off.status_code == 200 and _reads() == [], f"{off.status_code} {off.text[:160]}")
+        audit_log.READS_ENABLED = True
+        try:
+            on = call(method, path, token=token, params=params, body=body)
+        finally:
+            audit_log.READS_ENABLED = False
+        rows = _reads()
+        check(f"{lbl}: the same status and keys with auditing on",
+              on.status_code == off.status_code and on.json().keys() == off.json().keys())
+        if method == "GET":
+            check(f"{lbl}: byte-identical with auditing on", on.content == off.content)
+        check(f"{lbl}: it leaves no graph_event", events() == n)
+        check(f"{lbl}: exactly one audit_read row, route {route}",
+              [x.route for x in rows] == [route], str([(x.route, x.node_ids) for x in rows]))
+        if len(rows) == 1 and on.status_code == 200:
+            check(f"{lbl}: node_ids are exactly the ids served, once each",
+                  rows[0].node_ids == served(on.json()), f"{rows[0].node_ids}")
+            check(f"{lbl}: the caller's tool and request id",
+                  rows[0].tool == "atlas_get" and rows[0].request_id == "rid-h")
+    _clear_reads()
+
+    audit_log.READS_ENABLED = True
+    try:
+        tree = _tree_ids(call("GET", "/api/graph/tree").json())
+        ev = call("GET", "/api/events", params={"node_id": G_TASK})
+        rows = _reads()
+        check("the tree row covers a multi-level tree, and the events row both ends of an edge",
+              {G_PROJ, NODE, G_CHILD, G_TASK} <= set(tree)
+              and {G_TASK, G_STORY} <= set(rows[-1].node_ids), str(rows[-1].node_ids))
+        check("...and names the account that read", rows[-1].actor_user_id == MEMBER_BOT
+              and rows[-1].user_id == MEMBER and rows[-1].token_id == write_token_id)
+        blob = json.dumps([x.node_ids for x in rows])
+        check("...while no row holds the event detail it served",
+              "first criterion" in ev.text and "first criterion" not in blob)
+
+        _clear_reads()
+        n = events()
+        r = call("PATCH", item, body={"summary": "a real change"})
+        check("a workitem PATCH that applies a field: a graph_event, no audit_read row",
+              r.status_code == 200 and events() > n and _reads() == [], f"{r.status_code}")
+        n = events()
+        r = call("PATCH", item, body={"status": "pending"})
+        check("...and so does one that re-asserts the status",
+              r.status_code == 200 and events() > n and _reads() == [], f"{r.status_code}")
+        for method, path, params, body, status in (
+                ("GET", "/api/graph/tree", {"prose": "bogus"}, None, 400),
+                ("GET", "/api/events", {"since": "last tuesday"}, None, 400),
+                ("GET", "/api/workitem/ae-nope/acceptance-proposal", None, None, 404),
+                ("PATCH", "/api/workitem/ae-nope", None, {}, 404),
+                ("PATCH", "/api/intent/999999", None, {}, 404),
+                ("GET", "/api/setup", None, None, 403)):
+            r = call(method, path, params=params, body=body)
+            check(f"refused {method} {path}: {status} and no row",
+                  r.status_code == status and _reads() == [], f"{r.status_code} {len(_reads())}")
+
+        browser, csrf = _sign_in("ae-owner")
+        codes = [browser.request(m, p, params=q, headers=H if m == "PATCH" else None,
+                                 json=None if m == "GET" else {**b, "csrf_token": csrf}).status_code
+                 for _, m, p, q, b, _, _, _ in cases]
+        check("a browser session making the same requests: 200 and no row",
+              all(x == 200 for x in codes) and _reads() == [], f"{codes} {len(_reads())}")
+
+        # Fail closed: a row that cannot be written means no content.
+        from fastapi.testclient import TestClient
+        quiet = TestClient(app.app, base_url=TEST_ORIGIN, raise_server_exceptions=False)
+        with app.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE audit_read RENAME TO audit_read_away"))
+        try:
+            for lbl, method, path, params, body, token, _, _ in cases:
+                r = quiet.request(method, path, params=params, json=body, headers=_bearer(token))
+                check(f"{lbl}: 500 and no content when the row cannot be written",
+                      r.status_code == 500 and G_TASK not in r.text and G_PROJ not in r.text,
+                      f"{r.status_code} {r.text[:80]}")
+        finally:
+            with app.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE audit_read_away RENAME TO audit_read"))
+    finally:
+        audit_log.READS_ENABLED = False
+    _clear_reads()
+
+    print("   -- every GET under /api is audited or exempt with a reason --")
+    from route_table import live_routes
+    gets = {f"GET {r.path}" for r in live_routes(app.app)
+            if (getattr(r, "path", None) or "").startswith("/api")
+            and "GET" in (getattr(r, "methods", None) or ())}
+    listed = set(audit_log.AUDITED_READ_ROUTES)
+    check("the route table was read", len(gets) > 25, str(len(gets)))
+    check("every live GET under /api is in AUDITED_READ_ROUTES or NOT_AUDITED",
+          gets <= listed | set(NOT_AUDITED),
+          f"unclassified: {sorted(gets - listed - set(NOT_AUDITED))}")
+    check("no route is in both", not listed & set(NOT_AUDITED), str(listed & set(NOT_AUDITED)))
+    # Declared, not live: some of these exist only with a setting on (retrieval, github_link).
+    source = "".join(f.read_text(encoding="utf-8")
+                     for f in [HERE / "auth.py", *sorted((HERE / "routers").glob("*.py"))])
+    stale = [t for t in NOT_AUDITED if f'.get("{t[4:]}"' not in source]
+    check("every NOT_AUDITED entry still names a declared GET, with a reason",
+          not stale and all(NOT_AUDITED.values()), f"stale: {stale}")
+    # The entries whose reason is "a token is refused", checked against the routes themselves.
+    for t in sorted(t for t, why in NOT_AUDITED.items() if why == _PERSON and t in gets):
+        r = c.get(t[4:], headers=_bearer(owner_admin_token), follow_redirects=False)
+        check(f"{t}: refuses an owner's admin token", r.status_code == 403, str(r.status_code))
 
 
 def finish() -> None:
@@ -718,4 +942,6 @@ if __name__ == "__main__":
     section_e(member_token, member_admin, owner_read, owner_admin)
     section_f()
     section_g(member_token, member_token_id)
+    member_write, member_write_id = _mint(MEMBER_BOT, ["read", "write"], "ae-member-write")
+    section_h(member_write, member_write_id, owner_admin)
     finish()

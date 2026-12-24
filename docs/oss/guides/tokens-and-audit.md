@@ -164,12 +164,21 @@ changing it.
 **Who:** token callers only, an Atlas agent token or an IdP access token. A person reading the board
 in a browser session is not recorded.
 
-**Which reads:** the API routes that serve nodes, which are the ones the MCP tools call:
+**Which reads:** every API route that serves node content to a token, whether or not an MCP tool
+calls it:
 
 `GET /api/node/{node_id}`, `GET /api/node/{node_id}/doc`, `GET /api/node/{node_id}/structure`,
 `GET /api/search`, `GET /api/context`, `GET /api/graph`, `GET /api/graph/outline`,
-`GET /api/graph/path`, `GET /api/workitems`, `GET /api/adrs`, `GET /api/adrs/{ref}`,
-`GET /api/intents`.
+`GET /api/graph/path`, `GET /api/graph/tree`, `GET /api/workitems`,
+`GET /api/workitem/{workitem_id}/comments`, `GET /api/workitem/{workitem_id}/acceptance-proposal`,
+`GET /api/adrs`, `GET /api/adrs/{ref}`, `GET /api/intents`, `GET /api/events`, `GET /api/setup`.
+
+`PATCH /api/workitem/{workitem_id}` and `PATCH /api/intent/{intent_id}` are recorded as reads when
+the request applies no field: they answer with the stored item and change nothing, so there is no
+`graph_event` for them. A `PATCH` that applies a field is in `graph_event` instead.
+
+A whole-graph read (`/api/graph/tree`, `/api/graph/outline`) is one row that lists every node it
+served, so its size grows with the graph. Set a retention period if agents make such reads often.
 
 Recording happens in the API, not in the MCP service, so a token that calls the API directly is
 recorded too. A route that answers by calling another audited route in the same request writes one
@@ -225,5 +234,7 @@ export at once. Everyone else gets `403`. A SIEM collector uses the second kind;
 calling the export from a collector are in [Operations](operations.md#8-audit-export).
 
 An `audit_read` line carries `kind`, `id`, `at`, `user_id`, `actor_user_id`, `actor_subject`,
-`token_id`, `tool`, `route`, `node_ids` and `request_id`. No export line contains content, search
-strings, passwords or their hashes, token values or digests, or session ids.
+`token_id`, `tool`, `route`, `node_ids` and `request_id`, never the content read or a search string.
+A `graph_event` line carries the event's `detail`, which for an acceptance change holds the old and
+new criteria. No line of any kind contains passwords or their hashes, token values or digests, or
+session ids. An export is not itself recorded in `audit_read`.

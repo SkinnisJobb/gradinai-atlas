@@ -487,7 +487,7 @@ def _contains_walk(roots: list[str], kids_of: dict[str, list[str]],
 
 
 @router.get("/api/graph/tree")
-def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse:
+def graph_tree(request: Request, include_prose: int = 0, prose: str | None = None) -> JSONResponse:
     """`contains`-only projection of the node/edge store as a tree (roots = nodes
     with no incoming `contains` edge).
 
@@ -552,10 +552,12 @@ def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse
             built.append(out)
             if parent is not None:
                 built[parent]["children"].append(out)
-        return JSONResponse({
+        body = {
             "roots": [out for out, entry in zip(built, entries) if entry[1] is None],
             "truncated": truncated,
-        })
+        }
+        audit_log.record_read(request, "GET /api/graph/tree", audit_log.tree_ids(body["roots"]))
+        return JSONResponse(body)
 
 
 @router.get("/api/graph/outline")
