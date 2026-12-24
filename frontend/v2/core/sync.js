@@ -13,7 +13,7 @@
 // A change that arrived from another window is applied without being sent
 // back, so two windows cannot echo a change between them forever.
 
-export const SHARED_KEYS = Object.freeze(["focus", "selected", "scope", "hover", "hoverFrom", "steps", "links", "rel", "work", "stars", "stale", "path"]);
+export const SHARED_KEYS = Object.freeze(["focus", "selected", "scope", "hover", "hoverFrom", "steps", "rootSteps", "links", "rel", "work", "stars", "stale", "path"]);
 
 /**
  * @param {import("./store.js").Store} store

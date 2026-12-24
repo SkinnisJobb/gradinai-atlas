@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hierarchy, tree } from "../../test-support/d3-hierarchy.js";
 import { buildIndex, stepSearch, focusSearch } from "../../core/graph-model.js";
-import { radialTree, pathLayout, fitTransform, GAP, MAX_STEPS } from "./layout.js";
+import { gridLayout, CELL_H, CELL_W, radialTree, pathLayout, fitTransform, GAP, MAX_STEPS } from "./layout.js";
 
 const d3 = { hierarchy, tree };
 const N = (id, type = "component") => ({ id, type, name: id });
@@ -88,4 +88,18 @@ test("with a one-step route, no longer route is drawn over its straight line", (
   ] });
   const at = new Map(P.all.map((p) => [p.id, p]));
   assert.ok(at.get("m").y !== 0 && at.get("n").y !== 0 && Math.sign(at.get("m").y) !== Math.sign(at.get("n").y));
+});
+
+test("the opening view's rows keep every node apart and inside the pane, few or many", () => {
+  for (const n of [1, 2, 5, 20, 60]) for (const [w, h] of [[390, 500], [480, 700], [900, 750], [1900, 500]]) {
+    const ids = Array.from({ length: n }, (_, i) => "n" + i), G = gridLayout(ids, w, h);
+    assert.deepEqual(G.all.map((p) => p.id), ids, "in the order given");
+    for (const p of G.all) {
+      assert.ok(Math.abs(p.x) * G.k + (CELL_W * G.k) / 2 <= w / 2 + 1e-6, `${n} in ${w}x${h}: ${p.id} is cut at the side`);
+      assert.ok(Math.abs(p.y) * G.k + (CELL_H * G.k) / 2 <= h / 2 + 1e-6, `${n} in ${w}x${h}: ${p.id} is cut above or below`);
+    }
+    for (const a of G.all) for (const b of G.all) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= CELL_W - 1e-6 || Math.abs(a.y - b.y) >= CELL_H - 1e-6);
+  }
+  assert.ok(gridLayout(Array(20).fill("n"), 1500, 500).cols > gridLayout(Array(20).fill("n"), 390, 700).cols);
+  assert.deepEqual(gridLayout([], 500, 500).all, []);
 });
