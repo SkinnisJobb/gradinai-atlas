@@ -57,6 +57,8 @@ Other `atlas-admin user` commands:
   touch their agents' tokens.
 - `disable` stops the person and every agent linked to them. `enable` deliberately does not
   re-enable the agents.
+- `unlock` ends the 12-hour pause of password sign-in that 100 consecutive failed attempts cause
+  (`show` prints when it ends). It does not enable a disabled account.
 - `list` and `show` print accounts and never print a secret.
 
 ### Instance roles

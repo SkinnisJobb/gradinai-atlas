@@ -27,6 +27,7 @@ import github_link  # GitHub OAuth identity + repo-access invitations (secrets a
 import settings     # ATLAS_SEED (STORY-oss-07); the other settings are read where they always were
 from db import Base, Component, engine, session
 from deps import FRONTEND
+from body_limit import BodyLimit  # a request body over the limit is a 413, read no further
 from nul_guard import NulGuard  # a NUL byte in the URL is a 400, not Postgres's 500
 # NB: `attention` (two-axis derived values, TASK-854/855) is imported LAZILY
 # inside the graph handlers, kept that way after TASK-1058 removed the
@@ -55,6 +56,9 @@ app = FastAPI(title="Project Atlas", version="0.1.0",
 # a NUL byte in the URL is a 400 for a caller the gate admitted, instead of Postgres's 500;
 # everyone else still meets the gate first. backend/nul_guard.py has the why.
 app.add_middleware(NulGuard)
+# Inside the gate for the same reason: the gate decides on the headers alone, so a caller it
+# refuses never has a byte of its body read. backend/body_limit.py has the limit and the why.
+app.add_middleware(BodyLimit)
 auth.install(app, engine, FRONTEND)
 
 
