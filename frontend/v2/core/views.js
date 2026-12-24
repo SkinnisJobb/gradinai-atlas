@@ -37,7 +37,7 @@ function build(state, name) {
     focus,
     steps: Number.isInteger(steps) && steps >= (focus === null ? 0 : 1) ? steps : VIEW_KEYS.steps,
     links: state.links === "all" ? "all" : "contains",
-    work: !!state.work,
+    work: false, // work is not drawn as graph nodes; a view saved with it on is read as off
     hideTypes: sortedList(state.hideTypes),
     collapsed: sortedList(state.collapsed),
   };
