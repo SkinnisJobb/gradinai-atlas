@@ -42,7 +42,7 @@ How to read an entry:
 - [Read audit](#read-audit) (2)
 - [Backups](#backups) (2)
 - [Not for an install](#not-for-an-install) (5)
-- [Read by the compose file only](#read-by-the-compose-file-only) (26)
+- [Read by the compose file only](#read-by-the-compose-file-only) (29)
 
 ## Core: names, the front door and the install
 
@@ -1221,8 +1221,10 @@ deploy script that reads `.env` itself); the Atlas code does not read them.
 | Variable | Code default | OSS .env.example | Secret | Read by |
 |---|---|---|---|---|
 | [`ATLAS_BACKUP_HOST_DIR`](#atlas_backup_host_dir) | - | commented out | no | compose |
+| [`ATLAS_CADDY_SITES_DIR`](#atlas_caddy_sites_dir) | - | commented out | no | compose |
 | [`ATLAS_DB_CA_SOURCE`](#atlas_db_ca_source) | - | commented out | no | compose |
 | [`ATLAS_EMBED_KEY_SOURCE`](#atlas_embed_key_source) | - | commented out | no | compose |
+| [`ATLAS_ENV_FILE`](#atlas_env_file) | - | commented out | no | compose |
 | [`ATLAS_GATEWAY_BIND`](#atlas_gateway_bind) | - | set | no | compose |
 | [`ATLAS_GATEWAY_PORT`](#atlas_gateway_port) | - | set | no | compose |
 | [`ATLAS_GATEWAY_SESSION_KEY_FILE`](#atlas_gateway_session_key_file) | - | commented out | yes | render-gateway.py |
@@ -1236,6 +1238,7 @@ deploy script that reads `.env` itself); the Atlas code does not read them.
 | [`ATLAS_OIDC_GROUP_MAP_SOURCE`](#atlas_oidc_group_map_source) | - | commented out | no | compose |
 | [`ATLAS_ORIGIN_SUBNET`](#atlas_origin_subnet) | - | set | no | compose |
 | [`ATLAS_PUBLIC_HOST`](#atlas_public_host) | - | set | no | compose |
+| [`ATLAS_SECRETS_DIR`](#atlas_secrets_dir) | - | commented out | no | compose |
 | [`ATLAS_TLS_BIND`](#atlas_tls_bind) | - | set | no | compose |
 | [`ATLAS_TLS_CF_TOKEN_FILE`](#atlas_tls_cf_token_file) | - | commented out | yes | compose |
 | [`ATLAS_TLS_CLIENT_AUTH`](#atlas_tls_client_auth) | - | set | no | compose |
@@ -1257,6 +1260,16 @@ An absolute host directory for the backup files instead of the `atlas-backups` v
 - **Secret:** no
 - **Read by:** docker compose: atlas-backup's backup volume
 
+### `ATLAS_CADDY_SITES_DIR`
+
+A directory of extra Caddy sites (every *.caddy file in it), for example the door of a tunnel. Default ./caddy/sites, which holds none. An absolute path; it must exist.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/sites` commented out
+- **Secret:** no
+- **Read by:** docker compose: atlas-tls's mount at /etc/caddy/sites, imported at the end of its Caddyfile
+
 ### `ATLAS_DB_CA_SOURCE`
 
 An external or managed PostgreSQL instead of atlas-postgres: the overlay external-db.yml (docker compose -f docker-compose.yml -f external-db.yml, or COMPOSE_FILE=docker-compose.yml:external-db.yml). The URL stays in ./secrets/db_url; docs/oss/guides/external-postgres.md has the steps. The HOST file external-db.yml makes the db_ca secret from: the database server's CA, mounted at /run/secrets/db_ca, which the URL names (?sslmode=verify-full&sslrootcert=/run/secrets/db_ca). Read by the compose file only. Unset: /dev/null, an empty mount nothing reads (sslmode=require).
@@ -1276,6 +1289,16 @@ The HOST file retrieval.yml makes the embed_key secret from (read by the compose
 - **OSS install:** not set; `.env.example` shows `/dev/null` commented out
 - **Secret:** no
 - **Read by:** docker compose: retrieval.yml's secret mounted into atlas-api
+
+### `ATLAS_ENV_FILE`
+
+The settings file itself: the one atlas-api, atlas-mcp and the one-shots get as `env_file:`, and the one scripts/*.sh and render-gateway.py read. Default ./.env. Export it in the shell, together with compose's own COMPOSE_ENV_FILES set to the same path; the scripts cannot find it from a line in the file itself.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/atlas.env` commented out
+- **Secret:** no
+- **Read by:** docker compose: the env_file of every Atlas service
 
 ### `ATLAS_GATEWAY_BIND`
 
@@ -1405,7 +1428,17 @@ The DNS name (or IP address) people and agents use, without scheme or port. atla
 - **Default:** the compose file's; not read by the Atlas code
 - **OSS install:** `atlas.example.com`, set in `.env.example`
 - **Secret:** no
-- **Read by:** docker compose: atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host
+- **Read by:** docker compose: atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host, with ATLAS_PUBLIC_URL's port if it has one
+
+### `ATLAS_SECRETS_DIR`
+
+The directory init-secrets.sh writes and compose mounts the secret files from. Default ./secrets. An absolute path.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/secrets` commented out
+- **Secret:** no
+- **Read by:** docker compose: the directory every file secret is mounted from
 
 ### `ATLAS_TLS_BIND`
 

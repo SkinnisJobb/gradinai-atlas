@@ -24,6 +24,7 @@
 #                         files            /certs/tls.crt + tls.key (init-certs.sh, or your PKI)
 #                         internal         Caddy's own CA
 #                         acme-cloudflare  Let's Encrypt by DNS-01 (token as a file)
+#   CADDY_PUBLIC_URL    the public URL (ATLAS_PUBLIC_URL), for the health site's Host
 #   CADDY_CLIENT_AUTH   the mTLS leg on :9443: off (default) | require
 #                         (client-auth-<mode>.caddy beside this file; trust pool
 #                         /certs/client-ca.crt)
@@ -204,7 +205,8 @@ atlas-api:9443 {
 # restart that lost Docker's bridge rules left /healthz a 502, with `ps` and `--wait` all healthy).
 # The compose healthcheck asks this site with busybox `wget`, from inside the container:
 #
-#   /healthz      -> atlas-api-origin:8443/healthz, with the public Host (atlas-api's Host check)
+#   /healthz      -> atlas-api-origin:8443/healthz, with the public Host (atlas-api's Host check),
+#                    port included when ATLAS_PUBLIC_URL names one
 #   /healthz/mcp  -> atlas-mcp-origin:8493/health
 #
 # Plain HTTP, bound to loopback in this container only: nothing else can reach it, it carries no
@@ -215,7 +217,10 @@ http://127.0.0.1:8081 {
 	handle /healthz {
 		reverse_proxy https://atlas-api-origin:8443 {
 			import origin_tls atlas-api-origin
-			header_up Host {$CADDY_PUBLIC_HOST}
+			# The host of the public URL, with its port if it has one: Host is set to the URL,
+			# then cut down to host[:port] (Caddy applies the replacement after the set).
+			header_up Host {$CADDY_PUBLIC_URL}
+			header_up Host "^https?://([^/]+).*$" "$1"
 			import upstream_headers
 		}
 	}
@@ -230,3 +235,13 @@ http://127.0.0.1:8081 {
 		respond 404
 	}
 }
+
+# Extra sites of the operator's own: every *.caddy file in the directory mounted at
+# /etc/caddy/sites (ATLAS_CADDY_SITES_DIR; the shipped deploy/oss/caddy/sites/ holds none, and an
+# import that matches nothing is not an error). Last on purpose, and outside every block: a file
+# there can add a site and use the snippets above, but Caddy refuses to start if it repeats a
+# site address or a snippet of this file, or carries global options. An extra site gets nothing by
+# default: examples/tunnel.caddy imports what the public door has and passes on the real client
+# address, without which every client behind it shares one sign-in throttle
+# (docs/oss/guides/operations.md, section 11). tools/ci/check_oss_headers.py H8 keeps this the last line.
+import /etc/caddy/sites/*.caddy

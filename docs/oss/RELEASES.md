@@ -121,8 +121,12 @@ built. From `deploy/oss/`:
 To go back to building from the checkout, drop `release.yml` from `COMPOSE_FILE` (or the `-f`) and
 run `docker compose up -d --build`. The `ATLAS_IMAGE_*` lines are then read by nothing.
 
-**Rolling back** a release is restoring the backup taken in step 1 with the previous tag's checkout
-and images: the schema step only adds, so a newer schema under older code is not a tested state.
+**Rolling back** to the previous release is its tag, its five `ATLAS_IMAGE_*` lines and the same
+`pull` and `up`, on the same data
+([Operations, "Rolling back to the previous release"](guides/operations.md#rolling-back-to-the-previous-release)).
+Going back further, restore the backup from step 1 instead.
+`scripts/image-status.sh` says whether the running containers are the images `.env` pins
+([Operations](guides/operations.md#which-images-are-running)).
 
 **Tested:** the install smoke's `upgrade` job, on every pull request that runs the smoke. It
 installs the previous release from its published images (that release's `deploy/oss/`,
@@ -131,14 +135,15 @@ people, an agent token and data, takes a backup with `atlas-admin backup run`, t
 new checkout built from source on the same `.env`, `secrets/` and volumes, with `release.yml`
 dropped from `COMPOSE_FILE`. It checks the schema step, every table's row count against the
 count before the backup, a dry-run restore of the old backup with the new backup image, the
-collation check, and that the old passwords, agent token and data still work. The previous
+collation check, and that the old passwords, agent token and data still work. Then it starts the
+previous release again on that database and checks sign-in, a read and a write. The previous
 release is the newest published release of this repository (pre-releases included, drafts
 never), not the newest tag: its tree is fetched at that tag, its `release-images.env` read from
 that release, and its public images pulled with no registry login. The repository variables
 `UPGRADE_FROM_REPO` and `UPGRADE_FROM_TAG` change the repository (a fork pointing at the one it
 follows) or pin a release. With no published release the job is skipped. *Untested:* upgrading from one
-released image set to the next (step 4 with a newer `release-images.env`) and rolling back;
-rehearse those on a copy first.
+released image set to the next (step 4 with a newer `release-images.env`); rehearse that on a copy
+first.
 
 ## Cutting a release
 

@@ -14,6 +14,11 @@ checks both files, without Docker (H1-H4 on each):
       frontend/board.html (computed here, CRLF normalised to LF and NUL to U+FFFD as the
       HTML parser does),
       so an edit to that file cannot silently break /board/legacy behind this proxy;
+  H8  (the OSS file only) an operator's extra sites are imported exactly once, as the last
+      directive of the file and outside every block, so no shipped site or snippet comes after
+      them; the shipped sites/ directory holds none; and examples/tunnel.caddy, the site the
+      guide tells an operator to copy, imports the same headers and body limit and refuses every
+      peer but the tunnel. What an operator writes in a site of their own is theirs to check;
   H5  board v2 (frontend/v2/index.html) has no inline script, which its CSP relies on;
   H6  the OpenShift Caddyfile's snippet is the OSS one, line for line, so a header changed in
       one file cannot be forgotten in the other;
@@ -115,6 +120,26 @@ def check(caddy: str, legacy_html: str, v2_html: str) -> list[str]:
     return bad
 
 
+SITES_IMPORT = "import /etc/caddy/sites/*.caddy"
+
+
+def extra_sites(caddy: str, shipped: list[str], example: str) -> list[str]:
+    def code(text: str) -> list[str]:
+        return [ln.rstrip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    bad = []
+    lines = code(caddy)
+    if [ln for ln in lines if "/etc/caddy/sites" in ln] != [SITES_IMPORT] or lines[-1] != SITES_IMPORT:
+        bad.append(f"H8 `{SITES_IMPORT}` must stand once, unindented, as the last line of the Caddyfile")
+    if shipped:
+        bad.append(f"H8 deploy/oss/caddy/sites/ ships {shipped}: every install would serve them")
+    site = [ln.strip() for ln in code(example)]
+    for want in ("import security_headers", "import body_limit", "handle @not_the_tunnel {",
+                 "@not_the_tunnel not remote_ip {$CADDY_TUNNEL_ADDRESS}"):
+        if want not in site:
+            bad.append(f"H8 examples/tunnel.caddy lacks `{want}`")
+    return bad
+
+
 def self_test() -> int:
     page = "<html><script>a()</script><script src=x></script><script type=module>\r\nb()</script>"
     h = inline_hashes(page)
@@ -143,6 +168,12 @@ def self_test() -> int:
     ok = ok and same_csp(good, source) == [] and len(same_csp(good, "")) == 2
     ok = ok and [x[:12] for x in same_csp(good, source.replace("'none'", "'self'", 1))] == ["H7 BOARD_CSP"]
     ok = ok and inline_hashes("<script>\0</script>") == inline_hashes("<script>\ufffd</script>")
+    site = ("a:1 {\n\timport security_headers\n\timport body_limit\n"
+            "\t@not_the_tunnel not remote_ip {$CADDY_TUNNEL_ADDRESS}\n\thandle @not_the_tunnel {\n\t}\n}\n")
+    ok = ok and extra_sites(good + SITES_IMPORT + "\n# prose\n", [], site) == []
+    for caddy in (good, SITES_IMPORT + "\n" + good, good + "b:1 {\n\t" + SITES_IMPORT + "\n}\n"):
+        ok = ok and len(extra_sites(caddy, [], site)) == 1
+    ok = ok and len(extra_sites(good + SITES_IMPORT, ["x.caddy"], site.replace("import body_limit", ""))) == 2
     print("self-test", "passed" if ok else f"FAILED {r}")
     return 0 if ok else 1
 
@@ -179,6 +210,8 @@ def main() -> int:
     oss = CADDYFILE.read_text(encoding="utf-8")
     openshift = OPENSHIFT.read_text(encoding="utf-8")
     api = same_csp(oss, ASSETS.read_text(encoding="utf-8"))
+    api += extra_sites(oss, sorted(p.name for p in (CADDYFILE.parent / "sites").glob("*.caddy")),
+                       (CADDYFILE.parent / "examples" / "tunnel.caddy").read_text(encoding="utf-8"))
     rc = 0
     for path, text, extra in ((CADDYFILE, oss, api), (OPENSHIFT, openshift, same_snippet(oss, openshift))):
         bad = check(text, legacy, v2) + extra

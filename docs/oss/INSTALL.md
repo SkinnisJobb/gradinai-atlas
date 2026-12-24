@@ -61,7 +61,9 @@ cp .env.example .env
 ```
 
 All later commands run in `deploy/oss/` unless they say otherwise. Compose reads `.env` and resolves
-`./secrets/` relative to this directory.
+`./secrets/` relative to this directory. To keep both in a directory or private repository of your
+own instead, and leave the checkout as published, read
+[Operations, section 11](guides/operations.md#11-settings-in-a-directory-of-your-own) first.
 
 Open `.env` and set the public name. `.env.example` uses `atlas.example.com` as its placeholder;
 replace **every** occurrence with your name (`atlas.yourcompany.example` in this guide), and set

@@ -48,13 +48,13 @@
 
 set -euo pipefail
 
-OUT=./secrets
 FILES=()
 WAIT=300
 
 usage() { sed -n '2,47p' "$0"; }
 log() { echo "rotate-db-password: $*"; }
 fail() { echo "rotate-db-password: $*" >&2; exit 1; }
+die() { fail "$@"; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -69,6 +69,18 @@ done
 case "$WAIT" in ''|*[!0-9]*) echo "rotate-db-password: --wait-timeout takes seconds" >&2; exit 2 ;; esac
 command -v openssl >/dev/null || fail "openssl is not on PATH"
 command -v docker >/dev/null || fail "docker is not on PATH"
+
+# Where this install keeps its settings: ATLAS_ENV_FILE and ATLAS_SECRETS_DIR, the names compose
+# reads (operations.md, section 11). ATLAS_SECRETS_DIR may also be a line of the settings file.
+ENV_FILE=${ATLAS_ENV_FILE:-./.env}
+[ -z "${ATLAS_ENV_FILE:-}" ] || [ -f "$ENV_FILE" ] || die "ATLAS_ENV_FILE names $ENV_FILE, which does not exist"
+SECRETS_DIR=${ATLAS_SECRETS_DIR:-}
+if [ -z "$SECRETS_DIR" ] && [ -f "$ENV_FILE" ]; then
+    SECRETS_DIR=$(sed -n -E 's/^[[:space:]]*ATLAS_SECRETS_DIR[[:space:]]*=[[:space:]]*"?([^"#]*[^"#[:space:]])"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
+    case "$SECRETS_DIR" in *[\$\']*) die "ATLAS_SECRETS_DIR in $ENV_FILE must be a plain path (no \$, no single quotes)" ;; esac
+fi
+SECRETS_DIR=${SECRETS_DIR:-./secrets}
+OUT=$SECRETS_DIR
 
 DC=(docker compose)
 for f in "${FILES[@]+"${FILES[@]}"}"; do DC+=(-f "$f"); done
@@ -217,7 +229,7 @@ while read -r svc oneoff status mounts; do
     case "$mounts" in *"/secrets/db_url|"*) ;; *) continue ;; esac
     if [ "$status" = running ]; then RUNNING+=("$svc"); else log "$svc is $status: it reads the new file when it next starts"; fi
 done < <(for cid in $("${DC[@]}" ps -a -q); do
-    docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.oneoff"}} {{.State.Status}} {{range .Mounts}}{{.Source}}|{{end}}' "$cid"
+    docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.oneoff"}} {{.State.Status}} {{range .Mounts}}{{.Destination}}|{{end}}' "$cid"
 done)
 [ ${#RUNNING[@]} -gt 0 ] || log "no running container reads db_url: nothing to recreate"
 log "services to recreate: ${RUNNING[*]-}"
@@ -260,4 +272,4 @@ test_fail after-recreate
 if signs_in "$OLD"; then fail "the old password still signs in"; fi
 log "the old password is refused"
 DONE=1
-log "done. Back up ./secrets/ again (operations.md, Back up the secrets): an older copy holds the old password"
+log "done. Back up $OUT/ again (operations.md, Back up the secrets): an older copy holds the old password"
