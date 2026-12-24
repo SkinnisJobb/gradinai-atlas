@@ -47,6 +47,8 @@ from deps import (
     _require_project_role,
     _project_root_creator,
     _bind_project_root_creator,
+    _projects_before,
+    _keep_reachable,
     WORKITEM_LIST_DEFAULT_PAGE_SIZE,
     WORKITEM_LIST_MAX_PAGE_SIZE,
     _search_hits,
@@ -246,8 +248,9 @@ class WorkitemPatch(payload_fields.TracksUnknownFields):
     * `parent`/`binding`: `null` explicitly UNSETS (unparents / unbinds);
       omitted leaves the existing edge alone; a string re-points it (parent:
       moves it, replacing whatever edge was there — see `patch_workitem`;
-      binding: refused with a 409 if one already exists, per ADR 0028 §1 —
-      unbind first).
+      binding: refused with a 409 if one already exists, per ADR 0028 §1,
+      unless `replace_binding` is true: then the new one replaces it in the
+      same request).
     * `acceptance`/`depends_on`: when the field is PRESENT at all — including
       `[]` and including an explicit `null`, both of which CLEAR it — it
       REPLACES the full set — `acceptance` positionally (a delete +
@@ -282,6 +285,9 @@ class WorkitemPatch(payload_fields.TracksUnknownFields):
     acceptance: list[str] | None = None
     parent: str | None = None
     binding: str | None = None
+    #: With `binding` set to a node id: replace the item's current binding, if it
+    #: has one, instead of refusing with `binding_exists`. Never written to the node.
+    replace_binding: bool = False
     depends_on: list[str] | None = None
     status: str | None = None
     #: STORY-oss-14. Omitted leaves it; null clears it; a value replaces it.
@@ -1285,7 +1291,7 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
 
     # `approval` is never a node field: excluded here so the setattr loop below
     # cannot see it, and read off `body` where it matters.
-    updates = body.model_dump(exclude_unset=True, exclude={"csrf_token", "approval"})
+    updates = body.model_dump(exclude_unset=True, exclude={"csrf_token", "approval", "replace_binding"})
     approval_provided = "approval" in body.model_fields_set
 
     if "type" in updates and updates["type"] not in WORKITEM_TYPES:
@@ -1328,6 +1334,10 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         ignored.append(payload_fields.problem(
             "approval", payload_fields.IGNORED,
             "`approval` was not read: this caller may change acceptance without one."))
+    if body.replace_binding and updates.get("binding") is None:
+        ignored.append(payload_fields.problem(
+            "replace_binding", payload_fields.IGNORED,
+            "`replace_binding` was not read: it goes with a new `binding`."))
     refused = payload_fields.strict_refusal(ignored)
     if refused is not None:
         return refused
@@ -1486,7 +1496,7 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
             fam_err = _check_family(s, "works_on", EDGE_FAMILY_RULES["works_on"], n, new_binding_node)
             if fam_err is not None:
                 return fam_err
-            refuse = _refuse_second_binding(s, workitem_id)
+            refuse = None if body.replace_binding else _refuse_second_binding(s, workitem_id)
             if refuse is not None:
                 return refuse
 
@@ -1604,6 +1614,8 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         added_edges: list[GraphEdge] = []
         removed_edges: list[dict] = []
 
+        projects_before = _projects_before(s) if parent_provided or binding_provided else None
+
         if parent_provided:
             existing_parent = _existing_parent_edge(s, workitem_id)
             if existing_parent is not None and (
@@ -1620,16 +1632,22 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
                 added_edges.append(e)
 
         if binding_provided:
-            if new_binding_node is None:
-                # Explicit clear: remove EVERY existing works_on edge, not just
-                # one — this is also the only way to unwind the pre-existing
-                # TASK-850-style double binding through this API.
-                for e in s.scalars(
-                    select(GraphEdge).where(GraphEdge.src == workitem_id, GraphEdge.edge_type == "works_on")
-                ).all():
-                    removed_edges.append(_edge_snapshot(e))
-                    s.delete(e)
-            else:
+            # An explicit clear, or a replacement (`replace_binding`; without it
+            # an existing binding was refused above): remove EVERY existing
+            # works_on edge, not just one — this is also the only way to unwind
+            # the pre-existing TASK-850-style double binding through this API.
+            # The one already pointing at the new node is kept.
+            keep = None
+            for e in s.scalars(
+                select(GraphEdge).where(GraphEdge.src == workitem_id, GraphEdge.edge_type == "works_on")
+                .order_by(GraphEdge.id)
+            ).all():
+                if keep is None and new_binding_node is not None and e.dst == new_binding_node.id:
+                    keep = e
+                    continue
+                removed_edges.append(_edge_snapshot(e))
+                s.delete(e)
+            if new_binding_node is not None and keep is None:
                 e = GraphEdge(src=workitem_id, dst=new_binding_node.id,
                               edge_type="works_on", origin="atlas")
                 s.add(e)
@@ -1645,6 +1663,10 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         except ValueError as exc:
             s.rollback()
             return _attribute_validation_response(exc)
+
+        refused = _keep_reachable(s, projects_before, request)
+        if refused is not None:
+            return refused
 
         # TASK-1045. `changed_fields` is field NAMES only (see the same note on
         # `edit_node`), widened here with the sub-record flags this route owns

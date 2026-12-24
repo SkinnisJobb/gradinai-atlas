@@ -31,37 +31,14 @@ test("choosing the binding it already has writes nothing", async () => {
   assert.deepEqual(r.calls, []);
 });
 
-test("changing A to B removes A, then sets B, in that order", async () => {
+test("changing A to B is one write that says it replaces", async () => {
   const r = recorder();
   await changeBinding(r.patch, "node-a", "node-b");
-  assert.deepEqual(r.calls, [{ binding: null }, { binding: "node-b" }]);
+  assert.deepEqual(r.calls, [{ binding: "node-b", replace_binding: true }]);
 });
 
-test("if setting B fails, A is written back and the error is surfaced", async () => {
-  const r = recorder([2]);
-  await assert.rejects(changeBinding(r.patch, "node-a", "node-b"), (e) => {
-    assert.match(e.message, /write 2 refused/);
-    assert.match(e.message, /still works on node-a/);
-    assert.equal(e.unbound, undefined);
-    return true;
-  });
-  assert.deepEqual(r.calls, [{ binding: null }, { binding: "node-b" }, { binding: "node-a" }]);
-});
-
-test("if the rollback fails too, the error says the item is unbound", async () => {
-  const r = recorder([2, 3]);
-  await assert.rejects(changeBinding(r.patch, "node-a", "node-b"), (e) => {
-    assert.match(e.message, /write 2 refused/);
-    assert.match(e.message, /write 3 refused/);
-    assert.match(e.message, /now unbound/);
-    assert.equal(e.unbound, true);
-    return true;
-  });
-  assert.equal(r.calls.length, 3);
-});
-
-test("if removing A fails, nothing else is written and the error is surfaced", async () => {
+test("a refused change writes nothing else and surfaces the error", async () => {
   const r = recorder([1]);
   await assert.rejects(changeBinding(r.patch, "node-a", "node-b"), /write 1 refused/);
-  assert.deepEqual(r.calls, [{ binding: null }]);
+  assert.equal(r.calls.length, 1);
 });

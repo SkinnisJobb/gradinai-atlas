@@ -753,7 +753,8 @@ def _refuse_second_binding(s: Session, node_id: str) -> JSONResponse | None:
         {"error": "binding_exists",
          "detail": f"{node_id!r} is already bound to {existing.dst!r} (edge {existing.id}); "
                    f"at most one works_on binding is allowed (ADR 0028 §1) — delete the "
-                   f"existing edge first",
+                   f"existing edge first, or replace it in one request: PATCH "
+                   f"/api/workitem/{{id}} with the new `binding` and `replace_binding: true`",
          "existing_binding": existing.dst, "existing_edge_id": existing.id},
         status_code=409,
     )
@@ -1237,6 +1238,57 @@ def _bind_project_root_creator(s: Session, node_id: str, person_id: str | None,
                 ip=auth._client_ip(request), user_agent=auth._user_agent(request),
                 detail="project=%s %s=%s role=%s" % (node_id, models_auth.PRINCIPAL_USER,
                                                       person_id, rbac.OWNER))
+
+
+def _projects_before(s: Session) -> dict | None:
+    """Which project each node is in, read BEFORE an edit that may move nodes, for
+    `_keep_reachable` after it. None with RBAC off, reading nothing."""
+    return rbac.project_map(s) if rbac.enabled() else None
+
+
+def _keep_reachable(s: Session, before: dict | None, request: Request) -> JSONResponse | None:
+    """Call after the flush of an edit that may move nodes between projects (a
+    `contains`/`works_on` edge gone, a type changed), before its commit. `before`
+    is `_projects_before`'s answer; None (RBAC off) does nothing.
+
+    A node the edit turned into a project root is owned by the acting PERSON, the
+    rule creation already follows (ADR 0051, `rbac.root_creator`). The edit is
+    then refused, and rolled back, if a node it moved is in a project where neither
+    a person nor the caller holds a role, or in none at all: nobody could open it.
+    """
+    if before is None:
+        return None
+    after = rbac.project_map(s)
+    moved = {nid: projs for nid, projs in after.items() if nid in before and projs != before[nid]}
+    if not moved:
+        return None
+    for root in sorted(rbac.project_ids(moved) - rbac.project_ids(before)):
+        # An agent with no linked person owns nothing; `unheld` below decides.
+        person_id, _ = _project_root_creator(root)
+        _bind_project_root_creator(s, root, person_id, request)
+    s.flush()
+    principal = auth.current_principal.get()
+    unheld = {p for p in rbac.unheld(s, rbac.project_ids(moved))
+              if rbac.role_on_project(s, principal, p) is None}
+    lost = {nid for nid, projs in moved.items() if not projs or projs & unheld}
+    if not lost:
+        return None
+    s.rollback()
+    # Only names the caller can see: a delete can move nodes that are hidden from them.
+    visible_ids = _visible_node_ids(s)
+    named = sorted(nid for nid in lost if visible_ids is None or nid in visible_ids)
+    return JSONResponse(
+        {"error": "would_be_unreachable",
+         "detail": "This change would leave "
+                   + (", ".join(repr(n) for n in named[:10]) if named else "a node")
+                   + (" and %d more" % (len(named) - 10) if len(named) > 10 else "")
+                   + " in no project that a person holds a role on, so nobody could open it. "
+                     "Give it a new home first or in the same request: a parent, or for a work item a "
+                     "new `binding` with `replace_binding: true`. An agent can also be linked "
+                     "to a person (atlas-admin bot link), who then owns what it detaches.",
+         "nodes": named},
+        status_code=409,
+    )
 
 
 # --------------------------------------------------------------------------- #

@@ -321,9 +321,23 @@ the agent works there within its token's cap. Two creations make a root:
 not a root. `POST /api/node` takes no parent, so for a node linking the agent is the only way.
 
 Each of these bindings is recorded in `auth_event` as `project_role_bound`, the same entry the
-bindings screen writes, with the caller (the agent, if an agent created it) as the actor. A node
-that becomes a root later, because its last parent edge was deleted, gets no automatic owner: an
-instance admin binds one. With RBAC off, creation binds nobody, as before.
+bindings screen writes, with the caller (the agent, if an agent created it) as the actor. With RBAC
+off, creation binds nobody, as before.
+
+**An edit that makes a root follows the same rule.** A node becomes a root when its last parent or
+binding is removed, when the node above it is deleted, or when its type is changed to `project`. The
+acting person is bound `owner` on it, as at creation. People who reached the node only through its old
+project no longer do, until the new owner or an instance owner binds them. An edit that would leave a
+node in a project where nobody holds a role, such as an unlinked agent removing a binding, is refused
+with a `409` (`would_be_unreachable`) and changes nothing.
+
+To move a work item from one node to another, send the new `binding` with `replace_binding: true` in
+one `PATCH /api/workitem/{id}`. It needs `editor` on the item's project and on the new one. Without
+the flag, an item that already has a binding is a `409` (`binding_exists`). Changing a node's type to
+or from `project` needs `maintainer` on the project it is in, and on the one it ends up in.
+
+**A root nobody holds a role on** is listed for an instance owner in the access screen, work items
+included. They can bind an owner there; that person can then open the item or move it.
 
 The reason: a root is its own project, and on a private-by-default install a project nobody is bound
 to is unreachable, so without this rule a create would answer `201` and the next read of the same

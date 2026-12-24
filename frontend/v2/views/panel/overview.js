@@ -293,7 +293,7 @@ function assigneeControl(ctx, current) {
  * What it works on: the one world node it is bound to (ADR 0028 allows at most
  * one). A task with no binding of its own works on its epic's node, and the
  * empty choice says so. Choosing a different node when it already has one
- * removes the old binding, then writes the new one (`changeBinding`).
+ * replaces the binding in one write (`changeBinding`).
  * @param {any} ctx @param {any} full @param {string|null} effective
  */
 function bindingControl(ctx, full, effective) {
@@ -314,13 +314,11 @@ function bindingControl(ctx, full, effective) {
   sel.value = ownId || "";
   sel.addEventListener("change", () => {
     sel.disabled = true; err.textContent = "";
-    // The API refuses a second binding (409 binding_exists), so a change is
-    // remove-then-set with a rollback; see ./binding.js (TASK-1508).
     changeBinding((fields) => patchWorkitem(ctx.id, fields), ownId, sel.value || null).then(() => {
       toast(`${ctx.id}: ${sel.value ? "now works on " + (ctx.ix.byId.get(sel.value)?.name || sel.value) : "binding removed"}`);
       ctx.store.set({ stale: Date.now() });
     }).catch((e) => {
-      sel.disabled = false; sel.value = e && e.unbound ? "" : ownId || "";
+      sel.disabled = false; sel.value = ownId || "";
       err.textContent = (e && e.message) || "Could not change what this works on.";
     });
   });

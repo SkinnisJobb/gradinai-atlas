@@ -34,6 +34,8 @@ from deps import (
     _require_project_role,
     _project_root_creator,
     _bind_project_root_creator,
+    _projects_before,
+    _keep_reachable,
     _intent_json,
 )
 import rbac
@@ -415,6 +417,16 @@ def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
                            "clear the key before changing its type"},
                 status_code=409,
             )
+        # RBAC on only: a node retyped to or from `project` starts or ends a
+        # project, so it takes `maintainer` on the project it is in now and,
+        # after the flush below, on the one it ends up in.
+        retyped = fields.get("type") is not None and fields["type"] != n.type
+        project_edge = retyped and rbac.PROJECT_NODE_TYPE in (fields["type"], n.type)
+        if project_edge:
+            refused = _require_project_role(s, [node_id], rbac.MAINTAINER)
+            if refused is not None:
+                return refused
+        projects_before = _projects_before(s) if retyped else None
         for field, value in fields.items():
             if field == "attributes" and value is None:
                 continue  # attributes is NOT NULL; omit rather than corrupt the row
@@ -450,6 +462,14 @@ def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
         except ValueError as exc:
             s.rollback()
             return _attribute_validation_response(exc)
+
+        refused = _keep_reachable(s, projects_before, request)
+        if refused is None and project_edge:
+            refused = _require_project_role(s, [node_id], rbac.MAINTAINER)
+            if refused is not None:
+                s.rollback()
+        if refused is not None:
+            return refused
 
         # TASK-1045. FIELD NAMES, NOT VALUES. `body` and `detail` on a workitem
         # run to thousands of characters, and copying every version of them into
@@ -527,6 +547,7 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
                  "edge_count": len(incident)},
                 status_code=409,
             )
+        projects_before = _projects_before(s) if incident else None
         for e in incident:
             # TASK-1045. A cascade is still an edge delete, and an edge that
             # vanishes with no event is exactly the case an audit log is for —
@@ -546,6 +567,9 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
         _delete_node_access(s, node_id, request)
         s.delete(n)
         s.flush()
+        refused = _keep_reachable(s, projects_before, request)
+        if refused is not None:
+            return refused
 
         # The delete event survives its subject deliberately —
         # `_delete_node_dependents` does NOT clear `graph_event`, and must not.
