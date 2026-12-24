@@ -34,6 +34,8 @@
 #   --host NAME    the public name clients use (DNS name or IP address). Repeatable. Default:
 #                  ATLAS_PUBLIC_HOST from ./.env, as init-secrets.sh reads it, so a renewal
 #                  with --force keeps the public name. The script says which name it used.
+#                  With ATLAS_TLS_MODE=acme-cloudflare the default is no public name: Caddy
+#                  requests no certificate for a name that one it already loaded covers.
 #   --days N       leaf certificate lifetime in days (default 397; the CA gets 10 years).
 #   --force        overwrite existing files. Without it, the script refuses to touch any file
 #                  that already exists and exits 1 before writing anything.
@@ -59,7 +61,7 @@ CLIENT_ONLY=0
 ORIGIN_ONLY=0
 HOSTS=()
 
-usage() { sed -n '2,52p' "$0"; }
+usage() { sed -n '2,54p' "$0"; }
 die() { echo "init-certs: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -93,9 +95,11 @@ OUT=$SECRETS_DIR/tls
 # init-secrets.sh. The file is never sourced, and only that one line is looked at. Without
 # this, a renewal (--force) run by hand silently dropped the public name from the certificate.
 HOST_SOURCE="--host"
+ACME=0
+if [ -f "$ENV_FILE" ] && [ "$(sed -n -E 's/^[[:space:]]*ATLAS_TLS_MODE[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$ENV_FILE" | tail -n 1)" = acme-cloudflare ]; then ACME=1; fi
 if [ ${#HOSTS[@]} -eq 0 ]; then
     HOST_SOURCE=""
-    if [ -f "$ENV_FILE" ]; then
+    if [ "$ACME" = 0 ] && [ -f "$ENV_FILE" ]; then
         h=$(sed -n -E 's/^[[:space:]]*ATLAS_PUBLIC_HOST[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
         if [ -n "$h" ]; then HOSTS+=("$h"); HOST_SOURCE="ATLAS_PUBLIC_HOST in $ENV_FILE"; fi
     fi
@@ -243,6 +247,9 @@ if [ "$ORIGIN_ONLY" = 1 ]; then
 elif [ "$CLIENT_ONLY" = 0 ]; then
     if [ -n "$HOST_SOURCE" ]; then
         echo "init-certs: public name: ${HOSTS[*]} (from $HOST_SOURCE)"
+        [ "$ACME" = 0 ] || echo "init-certs: WARNING: ATLAS_TLS_MODE=acme-cloudflare: Caddy requests no public certificate for a name in this one; run again with --force and without --host" >&2
+    elif [ "$ACME" = 1 ]; then
+        echo "init-certs: public name: none (ATLAS_TLS_MODE=acme-cloudflare: that certificate comes from Let's Encrypt)"
     else
         echo "init-certs: public name: none (no --host, and no ATLAS_PUBLIC_HOST in ./.env); the certificate names only the internal services"
     fi
