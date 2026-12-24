@@ -199,7 +199,8 @@ install with `ATLAS_RBAC=projects` runs one query first, see **Before upgrading*
   (`409 would_be_unreachable`).
 - **Access, every install:** a node's links and the warnings in `/api/health` name only what the caller
   may see. An agent that is not an owner's admin-scoped one sees only its own tokens in
-  `token_warnings`, which matters to a monitor that reads that field.
+  `token_warnings`, which matters to a monitor that reads that field. Refusals and warnings no longer
+  depend on nodes the caller cannot see, except that an id or ADR prefix in use is still refused.
 - **Sign-in:** 100 failed passwords in a row pause password sign-in for that name for 12 hours. They no
   longer disable the account. `atlas-admin user unlock <name>` ends the pause. An account the earlier
   rule disabled stays disabled until `user enable`.
