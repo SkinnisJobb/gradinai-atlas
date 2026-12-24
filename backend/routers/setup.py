@@ -60,13 +60,13 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 import audit_log
 import auth
 import setup_guide
 from db import session
-from deps import _responsible_user_id, setup_guide_rbac_exemption
+from deps import _may_see_node, _responsible_user_id, setup_guide_rbac_exemption
 from models_adr import AdrRecord
 from models_graph import Node as GraphNode
 from models_setup import SetupAnswer
@@ -103,8 +103,17 @@ def _current(s) -> dict[str, SetupAnswer]:
     return out
 
 
+def _shown(s, project: str) -> bool:
+    """May this caller be told an answer is recorded in `project`? An owner can lack a role on a
+    private project. `atlas-system` is in every install, and the guide always records there."""
+    return project == DEFAULT_PROJECT or _may_see_node(s, project)
+
+
 def _latest_project(s) -> str | None:
-    return s.scalar(select(SetupAnswer.project_node_id).order_by(SetupAnswer.id.desc()).limit(1))
+    """The project of the newest answer, among those the caller may be told about."""
+    newest = s.execute(select(SetupAnswer.project_node_id).group_by(SetupAnswer.project_node_id)
+                       .order_by(func.max(SetupAnswer.id).desc())).scalars().all()
+    return next((p for p in newest if _shown(s, p)), None)
 
 
 def _topic_full(t: dict) -> dict:
@@ -120,17 +129,20 @@ def _status(s, current: dict[str, SetupAnswer], qs: dict, ask: str | None) -> di
         .where(AdrRecord.adr_id.in_(ids))).all()) if ids else {}
     topics, nxt = [], None
     for t in qs["topics"]:
+        answered = t["id"] in current
+        # Answered in a project the caller cannot see: that it is answered, and nothing else.
         r = current.get(t["id"])
+        r = r if r is not None and _shown(s, r.project_node_id) else None
         topics.append({
             "id": t["id"], "title": t["title"], "source": t["source"],
-            "questions": len(t["questions"]), "answered": r is not None,
+            "questions": len(t["questions"]), "answered": answered,
             "adr_id": r.adr_id if r else None,
             "adr_status": statuses.get(r.adr_id) if r else None,
             "answered_at": r.answered_at.isoformat() if r else None,
             "answered_by": r.answered_by_subject if r else None,
             "answers": r.answers if r else None,
         })
-        if r is None and nxt is None:
+        if not answered and nxt is None:
             nxt = {"topic": t["id"], "question": t["questions"][0]["id"]}
     listed = {t["id"] for t in qs["topics"]}
     project = _latest_project(s)
@@ -168,7 +180,7 @@ def setup_get(request: Request, topic: str | None = None) -> JSONResponse:
         # The answers are what the topics' ADRs say, so this records their project node, as
         # `GET /api/adrs/{ref}` does.
         audit_log.record_read(request, "GET /api/setup", (
-            current[t["id"]].project_node_id for t in body["topics"] if t["answered"]))
+            current[t["id"]].project_node_id for t in body["topics"] if t["adr_id"]))
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
@@ -202,6 +214,10 @@ def setup_answer(body: SetupAnswerWrite, request: Request) -> JSONResponse:
 
     with session() as s:
         prev = _current(s).get(topic["id"])
+        if prev is not None and not _shown(s, prev.project_node_id):
+            return _bad("topic", "topic_recorded_elsewhere",
+                        f"topic {topic['id']!r} is recorded in a project you have no access to; "
+                        f"somebody who has it changes the answer there", status=409)
         if prev is not None and prev.answers == answers:
             # The same answer again changes nothing: no ADR, no event, no row.
             return JSONResponse({"topic": topic["id"], "unchanged": True, "adr_id": prev.adr_id,
@@ -274,7 +290,7 @@ def setup_accept(adr_id: str, body: SetupAccept, request: Request) -> JSONRespon
         row = s.scalar(select(SetupAnswer).where(SetupAnswer.adr_id == adr_id))
         rec = s.scalar(select(AdrRecord).join(GraphNode, GraphNode.id == AdrRecord.project_node_id)
                        .where(AdrRecord.adr_id == adr_id))
-        if row is None or rec is None:
+        if row is None or rec is None or not _shown(s, rec.project_node_id):
             return JSONResponse({"error": "unknown_guide_adr",
                                  "detail": f"{adr_id!r} is not an ADR the setup guide recorded"},
                                 status_code=404)

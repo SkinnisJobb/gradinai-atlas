@@ -38,10 +38,17 @@ set before `app` is imported, as a deployment would.
 
   E. HEALTH NAMES ONLY WHAT THE CALLER SEES. With a lowercase name and an
      undeclared edge pair in each project, `GET /api/health` names Ben's own to
-     Ben and his agent and both to the instance owner; a drift with no example
-     he may see is still reported, without one. `token_warnings` names a
-     person's own agents, an agent itself, and everything to the owner and the
-     owner's admin-scoped agent.
+     Ben and his agent and both to the instance owner, and counts for Ben only
+     the edges he may see. `token_warnings` names a person's own agents, an
+     agent itself, and everything to the owner and the owner's admin-scoped
+     agent.
+
+  F. AN ANSWER DOES NOT DEPEND ON WHAT THE CALLER CANNOT SEE. Ben's health
+     warnings are the same before and after A gains an undeclared edge type, a
+     first row of a declared one and an architecture document naming the board's
+     files. A create or an ADR write that is refused anyway is refused in the
+     same words whether or not the id or the prefix is A's. An instance owner
+     with no role on A reads of a setup answer recorded there only that it exists.
 
     python verify_project_isolation.py
 """
@@ -51,6 +58,7 @@ import base64
 import json
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import testdb  # noqa: E402
@@ -76,7 +84,7 @@ import dataclasses  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 import app  # noqa: E402
-from models_graph import Node  # noqa: E402
+from models_graph import Node, NodeDoc  # noqa: E402
 import deps  # noqa: E402
 import rbac  # noqa: E402
 import settings  # noqa: E402
@@ -289,8 +297,7 @@ def section_e(ctx) -> None:
         check(f"{who}: the same fields as the owner", set(body) == set(owner_body), str(sorted(body)))
         check(f"{who}: only the name in his project", names(body) == {"iso-b-low"}, str(names(body)))
         w = pair(body)
-        check(f"{who}: the drift is reported, with no example", w.get("count") == pair(owner_body).get("count")
-              and w.get("example_edge", "absent") is None, str(w)[:200])
+        check(f"{who}: a drift made only of edges he may not see is not reported", w == {}, str(w)[:200])
         check(f"{who}: nothing of A's in the response", "iso-a" not in r.text and WORD not in r.text
               and ctx["task"] not in r.text)
         check(f"{who}: only his own agent's token", labels(body) == {"iso-ben-label"}, str(labels(body)))
@@ -298,9 +305,107 @@ def section_e(ctx) -> None:
     with app.session() as s:
         mk_edge(s, "iso-b-epic", "iso-b-low")
         s.commit()
-    got = pair(ben.get("/api/health").json()).get("example_edge") or {}
+    w = pair(ben.get("/api/health").json())
+    got = w.get("example_edge") or {}
+    check("with an edge Ben can see, it is counted alone", w.get("count") == 1, str(w)[:200])
     check("with an edge Ben can see, that one is his example",
           (got.get("src"), got.get("dst")) == ("iso-b-epic", "iso-b-low"), str(got))
+
+
+def section_f(ctx) -> None:
+    print("\n-- F. an answer does not depend on what the caller cannot see --")
+    ben, bcsrf = sign_in("iso-ben")
+    bot = client(mint("u-iso-ben-bot", ["read", "write"], "iso-ben-f"))
+    doc = "docs/nodes/iso-a-cap/board.md"
+
+    def drift(c) -> dict:
+        body = c.get("/api/health").json()
+        return {k: body[k] for k in ("edge_type_warnings", "undocumented_assets", "name_register_warnings")}
+
+    owner_before, before = drift(ctx["owner"]), {"Ben": drift(ben), "Ben's agent": drift(bot)}
+    unused = next(w["edge_type"] for w in owner_before["edge_type_warnings"]
+                  if w["reason"] == "declared_active_zero_rows")
+    with app.session() as s:
+        n = s.get(Node, "iso-a-cap")
+        n.attributes = {**n.attributes, "docs": [*n.attributes["docs"],
+                                                 {"path": doc, "kind": "architecture", "title": "Board"}]}
+        s.add(NodeDoc(node_id="iso-a-cap", path=doc,
+                      content=" ".join(owner_before["undocumented_assets"])))
+        mk_edge(s, "iso-a", "iso-a-low", unused)
+        mk_edge(s, "iso-a", "iso-a-low", "iso_undeclared")
+        s.commit()
+    after = drift(ctx["owner"])
+    check("the owner's warnings follow: a new type, a type now used, every file documented",
+          "iso_undeclared" in str(after) and after["undocumented_assets"] == []
+          and owner_before["undocumented_assets"] != [], str(after)[:300])
+    for who, c in (("Ben", ben), ("Ben's agent", bot)):
+        check(f"{who}: the same warnings as before", drift(c) == before[who], str(drift(c))[:300])
+
+    def same(label: str, make, a: str, b: str, status: int) -> None:
+        """`make(id)` answers `status` for both ids, in the same words."""
+        for who, c, tok in (("Ben", ben, {"csrf_token": bcsrf}), ("Ben's agent", bot, {})):
+            ra, rb = (c.request(m, u, json={**j, **tok}) for m, u, j in (make(a), make(b)))
+            check(f"{who}: {label}", ra.status_code == rb.status_code == status
+                  and ra.text.replace(a, "ID") == rb.text.replace(b, "ID"),
+                  f"{ra.status_code} {ra.text[:160]} / {rb.status_code} {rb.text[:160]}")
+
+    hidden, unused_id = "iso-a-epic", "iso-z-epic"
+    node = lambda **kw: lambda i: ("POST", "/api/node", {"id": i, "name": "x", **kw})
+    epic = lambda **kw: lambda i: ("POST", "/api/workitem", {"id": i, "type": "epic", "name": "x", **kw})
+    for label, make, status in (
+            ("a node of an unknown type", node(type="no-such-type"), 400),
+            ("a node with invalid attributes", node(type="epic", attributes={"status": 5}), 400),
+            ("an epic with invalid attributes", epic(attributes={"status": 5}), 400),
+            ("an epic with an unknown binding", epic(binding="iso-nowhere"), 404),
+            ("an epic with an unknown dependency", epic(depends_on=["iso-nowhere"]), 404),
+            ("an epic with an unknown assignee", epic(assignee="iso-nobody"), 400),
+            ("an epic bound to an epic", epic(binding="iso-b-epic"), 409)):
+        same(f"{label} is refused the same for a hidden id and an unused one", make, hidden, unused_id, status)
+    adr = lambda **kw: lambda p: ("PUT", f"/api/adrs/{p}001", {"project": "iso-b", "title": "T", **kw})
+    same("an ADR write to an id that is not allocated is refused the same for A's prefix and an unused one",
+         adr(source="atlas"), "ISA", "ISZ", 400)
+    r = ben.put("/api/adrs/new", json={"project": "iso-b", "title": "T", "prefix": "ISA", "csrf_token": bcsrf})
+    check("a write that is otherwise good is told the prefix is taken, and not by whom",
+          r.json().get("error") == "prefix_taken" and "iso-a" not in r.text, r.text[:200])
+
+    topic = {"id": "iso_probe", "title": "Probe", "summary": "s", "questions": [
+        {"id": "q", "prompt": "Q?", "type": "text"}],
+        "adr": {"title": "Probe", "context": "c", "decision": "{q}", "consequences": "c"}}
+    mk_user("u-iso-owner2", "iso-owner2", "owner")
+    owner2, csrf2 = sign_in("iso-owner2")
+    prev, had = rbac.SETTINGS, os.environ.get("ATLAS_SETUP_QUESTIONS_FILE")
+    with tempfile.TemporaryDirectory(prefix="atlas-iso-setup-") as tmp:
+        path = os.path.join(tmp, "probe.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"version": "iso-1", "topics": [topic]}, fh)
+        os.environ["ATLAS_SETUP_QUESTIONS_FILE"] = path
+        try:
+            r = ctx["owner"].post("/api/setup/answers", json={
+                "topic": "iso_probe", "answers": {"q": WORD}, "project": "iso-a", "csrf_token": ctx["ocsrf"]})
+            check("an owner records a setup answer in A", r.status_code == 201, r.text[:200])
+            made = r.json().get("adr_id", "?")
+            rbac.use(dataclasses.replace(prev, instance_admin_implicit_project_owner=False))
+            check("a second owner has no access to A", owner2.get("/api/node/iso-a").status_code == 404)
+            r = owner2.get("/api/setup")
+            got = next(t for t in r.json()["topics"] if t["id"] == "iso_probe")
+            check("...and reads that the topic is answered, not where or what",
+                  got["answered"] is True and got["adr_id"] is None and got["answers"] is None
+                  and WORD not in r.text and made not in r.text and "iso-a" not in r.text, r.text[-600:])
+            for label, answers in (("the same answer", {"q": WORD}), ("another", {"q": "other"})):
+                r = owner2.post("/api/setup/answers", json={
+                    "topic": "iso_probe", "answers": answers, "csrf_token": csrf2})
+                check(f"...{label} from them is a 409 that names neither",
+                      r.status_code == 409 and r.json().get("error") == "topic_recorded_elsewhere"
+                      and "iso-a" not in r.text and made not in r.text, r.text[:200])
+            ra, rb = (owner2.post(f"/api/setup/adrs/{i}/accept", json={"csrf_token": csrf2})
+                      for i in (made, "ISZ001"))
+            check("...and its ADR is unknown to them", ra.status_code == rb.status_code == 404
+                  and ra.text.replace(made, "ID") == rb.text.replace("ISZ001", "ID"), ra.text[:200])
+        finally:
+            rbac.use(prev)
+            os.environ.pop("ATLAS_SETUP_QUESTIONS_FILE", None)
+            if had is not None:
+                os.environ["ATLAS_SETUP_QUESTIONS_FILE"] = had
 
 
 def section_b(ctx) -> None:
@@ -380,4 +485,5 @@ if __name__ == "__main__":
     section_c()
     section_d(ctx)
     section_e(ctx)
+    section_f(ctx)
     finish()

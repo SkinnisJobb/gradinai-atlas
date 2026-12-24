@@ -49,7 +49,9 @@ def health() -> dict:
 
     WHAT IT NAMES IS WHAT THE CALLER MAY SEE. The warnings that name a node or an
     edge go through `_visible_node_ids`, like every other read, and
-    `token_warnings` through `_token_accounts`. The counts are over the whole graph.
+    `token_warnings` through `_token_accounts`. The warnings' own counts, and what
+    `undocumented_assets` calls documented, are over the nodes and edges the caller sees too.
+    `node_count`, `edge_count` and `event_count` are over the whole graph.
     """
     from node_types import edge_type_warnings, name_register_warnings  # local import: see startup()
 
@@ -66,16 +68,14 @@ def health() -> dict:
         # any prose because prose goes stale and a query does not.
         event_count = s.scalar(select(func.count()).select_from(models_graph.GraphEvent))
         warnings = auth.token_warnings(s, _token_accounts(s))
-        undocumented = undocumented_assets(s)
-        names = name_register_warnings(s)
-        edge_type_drift = edge_type_warnings(s)
-        # Resolved only when a warning names something: normally none does, and
-        # atlas-mcp polls this route.
-        if names or any(w.get("example_edge") for w in edge_type_drift):
-            visible_ids = _visible_node_ids(s)
-            if visible_ids is not None:
-                names = [w for w in names if w["id"] in visible_ids]
-                edge_type_drift = edge_type_warnings(s, visible_ids)
+        visible_ids = _visible_node_ids(s)
+        undocumented = undocumented_assets(s, visible_ids)
+        names = [w for w in name_register_warnings(s)
+                 if visible_ids is None or w["id"] in visible_ids]
+        # A `contains` loop hides its own nodes from everybody but an instance owner, who
+        # repairs it by edge id (DELETE /api/edge/{id}) and so is told of every loop.
+        edge_type_drift = edge_type_warnings(
+            s, visible_ids, loop_ids=None if _may_export() else visible_ids)
     return {
         "ok": True,
         "seeded": bool(n),
@@ -178,7 +178,7 @@ ARCHITECTURE_DOC_SQL = (
 )
 
 
-def undocumented_assets(s: Session) -> list[str]:
+def undocumented_assets(s: Session, visible_ids: set[str] | None = None) -> list[str]:
     """Assets the board serves that appear in NO node document.
 
     WHY THIS EXISTS. `atlas-board-shell`'s architecture document carries a
@@ -212,6 +212,9 @@ def undocumented_assets(s: Session) -> list[str]:
     It is a WARNING, never a failure. A fresh database has no `node_doc` rows,
     so everything is undocumented and that is correct rather than alarming;
     the field is a list a human reads, and an empty list is the good case.
+
+    `visible_ids` is a caller's `deps._visible_node_ids` (None = unrestricted): only
+    documents on those nodes count, so the answer says nothing about another one's.
     """
     first_party = sorted(
         name for name, path in ASSET_FILES.items()
@@ -221,9 +224,10 @@ def undocumented_assets(s: Session) -> list[str]:
         return []
     # One pass over the corpus rather than a LIKE per asset: node_doc is small
     # and this keeps the check O(docs) instead of O(docs x assets) round trips.
-    rows = s.scalars(
-        select(models_graph.NodeDoc.content).where(text(ARCHITECTURE_DOC_SQL))
-    ).all()
+    q = select(models_graph.NodeDoc.content).where(text(ARCHITECTURE_DOC_SQL))
+    if visible_ids is not None:
+        q = q.where(models_graph.NodeDoc.node_id.in_(visible_ids))
+    rows = s.scalars(q).all()
     corpus = "\n".join(rows or [])
     return [name for name in first_party if not _asset_mentioned(name, corpus)]
 
