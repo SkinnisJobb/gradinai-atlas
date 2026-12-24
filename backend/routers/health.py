@@ -99,7 +99,8 @@ def health() -> dict:
         # (the hazard) declared-dead-with-rows, and pair-not-declared (a
         # (src_family, dst_family) combination in real use that the type's
         # declared `pairs` does not list — the family-level counterpart to
-        # the first three, which only compare edge_type STRINGS). Normally
+        # the first three, which only compare edge_type STRINGS), and
+        # contains_cycle (a `contains` loop, with its edge ids). Normally
         # empty, same shape as `token_warnings`/`name_register_warnings`.
         # See `node_types.edge_type_warnings`.
         "edge_type_warnings": edge_type_drift,

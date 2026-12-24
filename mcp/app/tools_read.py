@@ -20,7 +20,7 @@ shared list of `@mcp.tool()` decorators fighting over ordering.
 
 from typing import Any, Optional
 
-from .client import client
+from .client import client, path_segment
 from .envelope import AtlasError, envelope
 
 
@@ -62,7 +62,7 @@ def register(mcp) -> None:
             params["prose"] = prose
         if intents is not None:
             params["intents"] = intents
-        return client.get(f"/api/node/{id}", params=params or None)
+        return client.get(f"/api/node/{path_segment(id)}", params=params or None)
 
     @mcp.tool()
     def atlas_get(id: str, prose: Optional[str] = None,
@@ -235,7 +235,7 @@ def register(mcp) -> None:
     # atlas_doc_read -- TASK-1084
     # ----------------------------------------------------------------- #
     def _atlas_doc_read(node_id: str, path: str) -> Any:
-        return client.get(f"/api/node/{node_id}/doc", params={"path": path})
+        return client.get(f"/api/node/{path_segment(node_id)}/doc", params={"path": path})
 
     @mcp.tool()
     def atlas_doc_read(node_id: str, path: str) -> dict:
@@ -267,7 +267,7 @@ def register(mcp) -> None:
     # applies visibility to every linked id; nothing is reshaped here.
     def _atlas_structure(node_id: str, children_limit: Optional[int]) -> Any:
         params = {} if children_limit is None else {"children_limit": children_limit}
-        return client.get(f"/api/node/{node_id}/structure", params=params)
+        return client.get(f"/api/node/{path_segment(node_id)}/structure", params=params)
 
     @mcp.tool()
     def atlas_structure(node_id: str, children_limit: Optional[int] = None) -> dict:
@@ -313,7 +313,7 @@ def register(mcp) -> None:
         return envelope(_atlas_adr_search)(q, project, status, number)
 
     def _atlas_adr_get(id: str, project: Optional[str]) -> Any:
-        return client.get(f"/api/adrs/{id}", params={"project": project} if project else None)
+        return client.get(f"/api/adrs/{path_segment(id)}", params={"project": project} if project else None)
 
     @mcp.tool()
     def atlas_adr_get(id: str, project: Optional[str] = None) -> dict:

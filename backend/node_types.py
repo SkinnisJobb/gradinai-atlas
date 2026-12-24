@@ -466,7 +466,7 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
     function's docstring for why (`/api/health`'s `ingest_*` fields were
     deleted in TASK-1058 for being exactly the failure mode this avoids).
 
-    FOUR conditions. The first three compare edge_type STRINGS between `edge`
+    FIVE conditions. The first three compare edge_type STRINGS between `edge`
     and this registry; the fourth compares FAMILIES, which is a materially
     different question — a type can be perfectly declared by name and still
     disagree about what it connects. It was added after the first pass shipped
@@ -491,6 +491,9 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
         under two reasons would double the drift for one root cause. Carries
         an example edge (id/src/dst) so it is actionable without a second
         query.
+      * `contains_cycle` — nodes that are their own ancestors through
+        `contains`. New ones are refused (`models_graph.contains_would_loop`);
+        this finds one written before that. Carries the edge ids of one loop.
 
     `visible_ids` is a caller's `deps._visible_node_ids` (None = unrestricted).
     It picks the EXAMPLE only: both ends must be in it, and with no such edge
@@ -580,7 +583,52 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
                 "data actually holds."
             ),
         })
+    out.extend(_contains_cycle_warning(s))
     return out
+
+
+def _contains_cycle_warning(s: Session) -> list[dict]:
+    """`edge_type_warnings`' `contains_cycle`: [] or one entry. Edge ids and a count, no node
+    ids: every signed-in account reads `/api/health`, and not every one may see these nodes."""
+    parents: dict[str, dict[str, int]] = {}   # child -> {parent: edge id}
+    kids: dict[str, set[str]] = {}
+    for eid, src, dst in s.execute(select(Edge.id, Edge.src, Edge.dst).where(
+            Edge.edge_type == "contains").order_by(Edge.id)).all():
+        parents.setdefault(dst, {}).setdefault(src, eid)
+        kids.setdefault(src, set()).add(dst)
+    # Peel off every node whose ancestors all end in a root. What is left is in a loop or below
+    # one, and each such node still has a parent that is left too.
+    waiting = {nid: len(ps) for nid, ps in parents.items()}
+    ready = [nid for nid in kids if nid not in waiting]
+    while ready:
+        for kid in kids.get(ready.pop(), ()):
+            waiting[kid] -= 1
+            if not waiting[kid]:
+                ready.append(kid)
+    left = {nid for nid, n in waiting.items() if n}
+    if not left:
+        return []
+    # So walking up from any of them comes back to a node already passed: that stretch is a loop.
+    at, passed, edge_ids = min(left), {}, []
+    while at not in passed:
+        passed[at] = len(edge_ids)
+        up = min(p for p in parents[at] if p in left)
+        edge_ids.append(parents[at][up])
+        at = up
+    loop = edge_ids[passed[at]:]
+    return [{
+        "edge_type": "contains",
+        "reason": "contains_cycle",
+        "count": len(left),
+        "edge_ids": loop,
+        "detail": (
+            f"{len(left)} node(s) are in or below a `contains` loop, so listings and accounts "
+            "that do not see everything can miss them. `edge_ids` are the edges of one loop: "
+            "delete the one that is wrong, signed in as an instance owner (DELETE /api/edge/{id}; "
+            "the `edge` table holds each one's src and dst). Another loop, if there is one, is "
+            "reported after that."
+        ),
+    }]
 
 
 def name_register_warnings(s: Session) -> list[dict]:

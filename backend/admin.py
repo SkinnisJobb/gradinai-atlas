@@ -207,6 +207,7 @@ EVENT_USER_CREATED = "user_created"
 EVENT_USER_DISABLED = "user_disabled"
 EVENT_USER_ENABLED = "user_enabled"
 EVENT_PASSWORD_RESET = "password_reset_by_operator"
+EVENT_LOCKOUT_RELEASED = "lockout_released"
 EVENT_TOKEN_REVOKED = "token_revoked"
 EVENT_BOT_LINKED = "bot_person_linked"
 EVENT_BOT_UNLINKED = "bot_person_unlinked"
@@ -632,16 +633,63 @@ def cmd_user_reset_password(args: argparse.Namespace) -> int:
         handle = user.subject
         expires = _aware(user.temp_expires_at)
         still_disabled = user.disabled_at is not None
+        paused_until = _paused_until(_throttle_row(s, user))
 
     print("reset %s  sessions deleted: %d  service tokens left standing: %d"
           % (handle, killed, tokens))
     if still_disabled:
         print("  NOTE: this account is still disabled - `user enable %s` to let it sign in."
               % handle)
+    if paused_until is not None:
+        print("  NOTE: password sign-in is paused until %s after too many failed attempts -"
+              % _fmt_time(paused_until))
+        print("  `user unlock %s` to let the new password work now." % args.username)
     _announce_secret("Temporary password", handle, secret, expires=expires,
                      lifetime=("Valid until %s (%dh), single use: it dies the moment it "
                                "successfully signs in once, whether or not the change is finished."
                                % (_fmt_time(expires), passwords.TEMP_CREDENTIAL_TTL_HOURS)))
+    return 0
+
+
+def _throttle_row(s: Session, user: AuthUser) -> Optional[models_auth.AuthLoginThrottle]:
+    """The failed-sign-in counter for the name this account's password signs in under,
+    or None. A linked account's is its local sign-in name; without one it has none."""
+    name = user.subject if identity.is_local(user) else identity.local_name_of(s, user)
+    return s.get(models_auth.AuthLoginThrottle, passwords.throttle_key(name)) if name else None
+
+
+def _paused_until(row: Optional[models_auth.AuthLoginThrottle]) -> Optional[datetime]:
+    """When the long password sign-in pause (passwords.py §5) ends; None when there is none."""
+    if row is None or row.failed_count < passwords.LOCKOUT_THRESHOLD:
+        return None
+    until = _aware(row.retry_after)
+    return until if until is not None and until > _now() else None
+
+
+def cmd_user_unlock(args: argparse.Namespace) -> int:
+    """End a password sign-in pause early: forget the failed attempts counted for the name.
+
+    It never touches `disabled_at`: an account an operator disabled stays disabled."""
+    operator = _operator(args)
+    with Session(_engine()) as s:
+        user = _find_user(s, args.username, service=False)
+        handle, disabled = _display(user), user.disabled_at is not None
+        row = _throttle_row(s, user)
+        if row is None:
+            print("%s has no failed sign-in attempts to clear" % handle)
+        else:
+            failed, until = row.failed_count, _paused_until(row)
+            s.delete(row)
+            _event(s, EVENT_LOCKOUT_RELEASED, user_id=user.id, actor=operator,
+                   reason="operator_unlock",
+                   detail="username=%s failed_count=%d paused_until=%s"
+                          % (user.subject, failed, _fmt_time(until)))
+            s.commit()
+            print("unlocked %s  failed attempts cleared: %d" % (handle, failed))
+            print("  An address with many failed attempts of its own can still be refused, for up")
+            print("  to %d minutes." % (passwords.IP_BLOCK_SECONDS // 60))
+    if disabled:
+        print("  NOTE: this account is disabled, which is separate - `user enable %s`." % args.username)
     return 0
 
 
@@ -680,7 +728,7 @@ def cmd_user_disable(args: argparse.Namespace) -> int:
         # DISABLED HERE, as rows, rather than only being refused at
         # authentication time. Both exist — `auth._resolve_token` also refuses
         # an agent whose person is disabled, which catches the routes that never
-        # come through this command (the login-throttle hard-disable is one) —
+        # come through this command (a row disabled by hand is one) —
         # but the row is what makes `user enable` NON-symmetric, and the
         # asymmetry is the point: re-enabling a person must not silently re-arm
         # an agent that was taken down for its own reasons. An auth-time-only
@@ -1029,6 +1077,7 @@ def cmd_user_show(args: argparse.Namespace) -> int:
             AuthSession.user_id == user.id
         )).all())
         live_tokens = _live_token_count(s, user.id)
+        data["password_sign_in_paused_until"] = _iso(_paused_until(_throttle_row(s, user)))
     if args.json:
         data["live_sessions"] = live_sessions
         data["live_service_tokens"] = live_tokens
@@ -2159,6 +2208,13 @@ def build_parser() -> argparse.ArgumentParser:
              "agent deliberately.")
     enable.add_argument("username")
     enable.set_defaults(func=cmd_user_enable)
+
+    unlock = user_sub.add_parser(
+        "unlock",
+        help="end a password sign-in pause caused by failed attempts; "
+             "does not enable a disabled account")
+    unlock.add_argument("username")
+    unlock.set_defaults(func=cmd_user_unlock)
 
     listing = user_sub.add_parser("list", help="every account")
     listing.add_argument("--json", action="store_true")

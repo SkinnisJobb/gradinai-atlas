@@ -153,9 +153,19 @@ itself is the enumeration oracle the dummy verify was spent closing):
     required wait after n consecutive failures: 0, 0, 1, 2, 4, 8, … s
     capped at 300 s, reset on success, treated as absent after 30 min idle.
 
-Hard cap at 100 consecutive failures disables the credential (NIST SP 800-63B
-§3.2.2 SHALL). Behind a 300 s cap that takes days, so it is the compliance
-floor, not the working mechanism.
+At 100 consecutive failures PASSWORD SIGN-IN for that name pauses for 12 hours
+(`LOCKOUT_THRESHOLD`, `LOCKOUT_SECONDS`), then the count starts again. Behind the
+backoff the 100th failure takes about 8 hours of uninterrupted attempts. The
+pause lives in the throttle row and nowhere else: `auth_user.disabled_at` is an
+operator's act, so the person's sessions, agents and SSO sign-in carry on, and
+the only owner cannot be shut out for good by somebody else's guesses.
+`atlas-admin user unlock` ends it early.
+
+How that relates to NIST SP 800-63B-4 §3.2.2: the 100 is its upper bound on
+consecutive failures. The standard then has the verifier DISABLE the authenticator
+until it is bound to the account again; Atlas pauses it for a finite time instead,
+and forgets the count after 30 idle minutes. So this takes the number from the
+standard and does not claim to meet that requirement.
 
 Why NOT a hard account lockout as the common path: five accounts, guessable
 usernames, an internet-facing form, no email-based self-unlock and ONE part-time
@@ -248,7 +258,7 @@ __all__ = [
     # breach screening
     "BreachResult", "check_breached", "corpus_status",
     # throttling
-    "MAX_BACKOFF_SECONDS", "THROTTLE_DECAY_SECONDS", "HARD_DISABLE_THRESHOLD",
+    "MAX_BACKOFF_SECONDS", "THROTTLE_DECAY_SECONDS", "LOCKOUT_THRESHOLD", "LOCKOUT_SECONDS",
     "IP_FAILURE_LIMIT", "IP_WINDOW_SECONDS", "IP_BLOCK_SECONDS",
     "ThrottleState", "ThrottleDecision", "throttle_key", "required_backoff_seconds",
     "evaluate_throttle", "record_throttle_failure", "IpFailureLimiter", "IpDecision",
@@ -303,7 +313,8 @@ TEMP_CREDENTIAL_TTL_HOURS = 72
 
 MAX_BACKOFF_SECONDS = 300
 THROTTLE_DECAY_SECONDS = 30 * 60
-HARD_DISABLE_THRESHOLD = 100
+LOCKOUT_THRESHOLD = 100         # consecutive failures; see the module docstring §5
+LOCKOUT_SECONDS = 12 * 60 * 60  # how long password sign-in for that name then pauses
 
 IP_FAILURE_LIMIT = 20
 IP_WINDOW_SECONDS = 15 * 60
@@ -843,7 +854,7 @@ class ThrottleDecision:
     retry_after_seconds: int = 0
     effective_failed_count: int = 0
     decayed: bool = False          # the row aged out and is treated as absent
-    hard_disable: bool = False     # >= 100 consecutive failures (NIST §3.2.2 SHALL)
+    lockout: bool = False          # >= LOCKOUT_THRESHOLD failures: the long pause
 
 
 def throttle_key(submitted_username: str) -> str:
@@ -888,13 +899,9 @@ def evaluate_throttle(state: Optional[ThrottleState], now: Optional[datetime] = 
     if state is None or state.failed_count <= 0:
         return ThrottleDecision(True)
 
-    if state.last_failed_at is not None:
-        idle = (now - _aware(state.last_failed_at)).total_seconds()
-        if idle >= THROTTLE_DECAY_SECONDS:
-            # Older than the decay window: treated as absent, and prunable.
-            return ThrottleDecision(True, decayed=True)
-
-    hard = state.failed_count >= HARD_DISABLE_THRESHOLD
+    # `retry_after` BEFORE the decay: the long pause outlasts the decay window, and a
+    # backoff (at most MAX_BACKOFF_SECONDS) never does.
+    lockout = state.failed_count >= LOCKOUT_THRESHOLD
     if state.retry_after is not None:
         remaining = (_aware(state.retry_after) - now).total_seconds()
         if remaining > 0:
@@ -902,10 +909,16 @@ def evaluate_throttle(state: Optional[ThrottleState], now: Optional[datetime] = 
                 False,
                 retry_after_seconds=max(1, int(math.ceil(remaining))),
                 effective_failed_count=state.failed_count,
-                hard_disable=hard,
+                lockout=lockout,
             )
+
+    if state.last_failed_at is not None:
+        idle = (now - _aware(state.last_failed_at)).total_seconds()
+        if idle >= THROTTLE_DECAY_SECONDS:
+            # Older than the decay window: treated as absent, and prunable.
+            return ThrottleDecision(True, decayed=True)
     return ThrottleDecision(
-        True, effective_failed_count=state.failed_count, hard_disable=hard
+        True, effective_failed_count=state.failed_count, lockout=lockout
     )
 
 
@@ -914,9 +927,9 @@ def record_throttle_failure(
 ) -> Tuple[ThrottleState, ThrottleDecision]:
     """Fold one failure into the row. Returns the row to persist and the decision.
 
-    `decision.hard_disable` True means the caller stamps `auth_user.disabled_at`
-    — but ONLY if a matching user row exists. Disabling on a username that was
-    never real would leak nothing, and cost a write; the guard is the caller's.
+    From LOCKOUT_THRESHOLD on, the wait is LOCKOUT_SECONDS and `decision.lockout`
+    is True. That holds for ANY submitted name, real or not: a pause only real
+    accounts got would say which names are real.
     A success elsewhere DELETES the row (`evaluate_throttle(None)` is allowed).
     """
     now = _aware(now or datetime.now(timezone.utc))
@@ -925,7 +938,8 @@ def record_throttle_failure(
         if (now - _aware(state.last_failed_at)).total_seconds() >= THROTTLE_DECAY_SECONDS:
             previous = 0
     count = previous + 1
-    wait = required_backoff_seconds(count)
+    lockout = count >= LOCKOUT_THRESHOLD
+    wait = LOCKOUT_SECONDS if lockout else required_backoff_seconds(count)
     first = state.first_failed_at if (state and previous and state.first_failed_at) else now
     updated = ThrottleState(
         failed_count=count,
@@ -937,7 +951,7 @@ def record_throttle_failure(
         allowed=False,
         retry_after_seconds=wait,
         effective_failed_count=count,
-        hard_disable=count >= HARD_DISABLE_THRESHOLD,
+        lockout=lockout,
     )
     return updated, decision
 

@@ -57,6 +57,8 @@ Other `atlas-admin user` commands:
   touch their agents' tokens.
 - `disable` stops the person and every agent linked to them. `enable` deliberately does not
   re-enable the agents.
+- `unlock` ends the 12-hour pause of password sign-in that 100 consecutive failed attempts cause
+  (`show` prints when it ends). It does not enable a disabled account.
 - `list` and `show` print accounts and never print a secret.
 
 ### Instance roles
@@ -328,7 +330,9 @@ to is unreachable, so without this rule a create would answer `201` and the next
 node `404`. The person, not the agent, is bound because the person answers for what their agent
 makes, and no token ever exercises `owner`: the agent stays capped by its token's scope.
 
-**Deleting needs `maintainer`** on the project of every row removed, and on both ends of an edge.
+**Deleting needs `maintainer`** on the project of every row removed, and on both ends of an edge. One exception: a
+signed-in instance owner may delete a `contains` edge that is part of a loop, because the nodes in a
+loop belong to no project and nobody else could.
 Deleting a project root needs `owner`. A token's `admin` scope alone is not enough.
 
 A refused write is a `403` naming the role needed and the role held. A node the caller cannot see is
