@@ -95,7 +95,7 @@ class Shot:
 
 
 #: Prefs every shot starts from: light theme, nothing remembered from another shot.
-BASE_PREFS = {"theme": "light", "board.on": False, "dashboard.on": False, "graph.work": False,
+BASE_PREFS = {"theme": "light", "board.on": False, "dashboard.on": False,
               "graph.links": "contains", "pane.panel.collapsed": None, "work.epic": None,
               "work.who": "all", "work.doneDays": 30, "work.fold": []}
 

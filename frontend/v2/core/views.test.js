@@ -60,3 +60,10 @@ test("a view of the roots saved before they had their own count shows as many le
   const old = readViews([{ name: "Old", focus: null, steps: 3, links: "contains", work: false, hideTypes: [], collapsed: [] }])[0];
   assert.equal(viewPatch(old, () => true).rootSteps, 3);
 });
+
+test("a view saved with work as nodes opens without it, and still reads as the current view", () => {
+  const old = { ...snapshotView(STATE, "Old"), work: true };
+  const patch = viewPatch(old, () => true);
+  assert.equal(patch.work, false);
+  assert.ok(viewMatches(old, { ...STATE, ...patch }));
+});

@@ -50,7 +50,9 @@ const store = createStore({
   dashboard: prefs.recall("dashboard.on", false),
   links: prefs.recall("graph.links", "contains"),
   rel: prefs.recall("graph.rel", "hover"),
-  work: prefs.recall("graph.work", false),
+  // Work is never drawn as graph nodes, and nothing may turn it on (not an old
+  // pref, not a saved view: core/views.js). The work board shows the work.
+  work: false,
   hideTypes: prefs.recall("graph.hideTypes", []),
   stars: prefs.recall("stars", []),
   collapsed: prefs.recall("graph.collapsed", []),
@@ -59,7 +61,7 @@ const store = createStore({
   role: null,
 });
 bindUrl(store);
-for (const [key, pref] of [["board", "board.on"], ["dashboard", "dashboard.on"], ["links", "graph.links"], ["rel", "graph.rel"], ["work", "graph.work"], ["hideTypes", "graph.hideTypes"], ["stars", "stars"], ["collapsed", "graph.collapsed"], ["views", "graph.views"]]) {
+for (const [key, pref] of [["board", "board.on"], ["dashboard", "dashboard.on"], ["links", "graph.links"], ["rel", "graph.rel"], ["hideTypes", "graph.hideTypes"], ["stars", "stars"], ["collapsed", "graph.collapsed"], ["views", "graph.views"]]) {
   store.subscribe([key], (s) => prefs.remember(pref, s[key]));
 }
 

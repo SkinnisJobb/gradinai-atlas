@@ -111,9 +111,6 @@ export function mountGraph(pane, store, ix, chrome) {
     }
     return g;
   };
-  const work = /** @type {HTMLInputElement} */ (el("input")); work.type = "checkbox"; work.id = "openWork";
-  work.addEventListener("change", () => store.set({ work: work.checked }));
-  const workLabel = el("label", "chk"); workLabel.append(work, " Open work as nodes");
   const group = (/** @type {string} */ name, /** @type {Node[]} */ ...kids) => { const g = el("div", "group"); g.append(el("span", "eyebrow", name), ...kids); return g; };
   // The type filter: a menu of the types around the focus. Unticking one hides
   // those nodes, keeping any that lead to a node still shown (pruneTypes).
@@ -202,7 +199,6 @@ export function mountGraph(pane, store, ix, chrome) {
     group("Steps", steps, stepsVal),
     group("Step along", seg("Which links count as a step", [["contains", "Structure", "Steps follow what contains what"], ["all", "All links", "Steps follow every link, stopping at hubs"]], "links")),
     group("Relations", seg("When to draw the other links", [["hover", "On hover", "Only for the node you hover or select"], ["all", "Always", "Every relation between drawn nodes"]], "rel")),
-    workLabel,
     types,
     button("Fit", () => { fit(true); window.setTimeout(labelPass, DUR + 40); }),
   );
@@ -215,7 +211,6 @@ export function mountGraph(pane, store, ix, chrome) {
     steps.min = String(low); steps.max = String(top); steps.value = String(shown); stepsVal.textContent = String(shown);
     steps.title = `${low} to ${top} steps: as deep as it goes from here`;
     steps.setAttribute("aria-label", open ? "Steps below the roots" : "Steps away from the focus");
-    work.checked = !!s.work;
     for (const b of chrome.tools.querySelectorAll("[data-key]")) {
       const k = /** @type {HTMLElement} */ (b).dataset.key;
       b.setAttribute("aria-pressed", String(s[/** @type {string} */ (k)] === /** @type {HTMLElement} */ (b).dataset.v));
