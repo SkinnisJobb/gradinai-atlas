@@ -4,7 +4,7 @@
 # For an install with no PKI of its own. Every hop that carries a Bearer token is HTTPS with
 # the certificate verified, so the services need certificates and a CA to check them against.
 # This makes both, with openssl and nothing else, under ./secrets/tls/ of the CURRENT
-# directory, and nowhere else:
+# directory (or tls/ under ATLAS_SECRETS_DIR), and nowhere else:
 #
 #   ca.crt           the install CA's certificate. Public. Clients trust it: atlas-mcp
 #                    (ATLAS_CA_BUNDLE), curl --cacert, NODE_EXTRA_CA_CERTS for Claude Code.
@@ -52,7 +52,6 @@
 
 set -euo pipefail
 
-OUT="./secrets/tls"
 DAYS=397
 CA_DAYS=3650
 FORCE=0
@@ -78,29 +77,44 @@ done
 [[ "$DAYS" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "init-certs: --days wants a positive number" >&2; exit 2; }
 [ "$CLIENT_ONLY$ORIGIN_ONLY" != 11 ] || { echo "init-certs: --client-only and --origin-only are separate runs" >&2; exit 2; }
 
+# Where this install keeps its settings: ATLAS_ENV_FILE and ATLAS_SECRETS_DIR, the names compose
+# reads (operations.md, section 11). ATLAS_SECRETS_DIR may also be a line of the settings file.
+ENV_FILE=${ATLAS_ENV_FILE:-./.env}
+[ -z "${ATLAS_ENV_FILE:-}" ] || [ -f "$ENV_FILE" ] || die "ATLAS_ENV_FILE names $ENV_FILE, which does not exist"
+SECRETS_DIR=${ATLAS_SECRETS_DIR:-}
+if [ -z "$SECRETS_DIR" ] && [ -f "$ENV_FILE" ]; then
+    SECRETS_DIR=$(sed -n -E 's/^[[:space:]]*ATLAS_SECRETS_DIR[[:space:]]*=[[:space:]]*"?([^"#]*[^"#[:space:]])"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
+    case "$SECRETS_DIR" in *[\$\']*) die "ATLAS_SECRETS_DIR in $ENV_FILE must be a plain path (no \$, no single quotes)" ;; esac
+fi
+SECRETS_DIR=${SECRETS_DIR:-./secrets}
+OUT=$SECRETS_DIR/tls
+
 # The public host, from .env when no --host was given (TASK-1419): the same one-line parse as
 # init-secrets.sh. The file is never sourced, and only that one line is looked at. Without
 # this, a renewal (--force) run by hand silently dropped the public name from the certificate.
 HOST_SOURCE="--host"
 if [ ${#HOSTS[@]} -eq 0 ]; then
     HOST_SOURCE=""
-    if [ -f ./.env ]; then
-        h=$(sed -n -E 's/^[[:space:]]*ATLAS_PUBLIC_HOST[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' ./.env | tail -n 1)
-        if [ -n "$h" ]; then HOSTS+=("$h"); HOST_SOURCE="ATLAS_PUBLIC_HOST in ./.env"; fi
+    if [ -f "$ENV_FILE" ]; then
+        h=$(sed -n -E 's/^[[:space:]]*ATLAS_PUBLIC_HOST[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
+        if [ -n "$h" ]; then HOSTS+=("$h"); HOST_SOURCE="ATLAS_PUBLIC_HOST in $ENV_FILE"; fi
     fi
 fi
 for h in "${HOSTS[@]+"${HOSTS[@]}"}"; do
     [[ "$h" =~ ^[A-Za-z0-9.:-]+$ ]] || {
         if [ "$HOST_SOURCE" = "--host" ]; then echo "init-certs: --host '$h' is not a DNS name or IP address" >&2
-        else echo "init-certs: ATLAS_PUBLIC_HOST '$h' in ./.env is not a DNS name or IP address" >&2; fi
+        else echo "init-certs: ATLAS_PUBLIC_HOST '$h' in $ENV_FILE is not a DNS name or IP address" >&2; fi
         exit 2; }
 done
 command -v openssl >/dev/null || die "openssl is not on PATH"
 
-# Never write into a tracked tree unless git ignores the path (it does: .gitignore `secrets/`).
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    probe="$OUT/.init-certs-probe"
-    git check-ignore -q "$probe" || die "$OUT is inside a git work tree and NOT ignored; refusing to write keys there"
+# Never write into a git work tree unless git ignores the path, whichever work tree the directory
+# is in: this checkout (it does: .gitignore `secrets/`) or a repository of your own settings.
+case "$OUT" in /*|[A-Za-z]:*) probe=$OUT ;; *) probe=$PWD/$OUT ;; esac
+near=$probe
+while [ ! -d "$near" ]; do near=$(dirname "$near"); done
+if git -C "$near" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$near" check-ignore -q "$probe/.init-certs-probe" || die "$OUT is inside a git work tree and NOT ignored; refusing to write keys there"
 fi
 
 ORIGIN_FILES=(origin-ca.crt api-origin.crt api-origin.key mcp-origin.crt mcp-origin.key)

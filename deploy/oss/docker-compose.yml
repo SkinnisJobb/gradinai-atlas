@@ -80,6 +80,10 @@
 # accepts that under deploy/ with a `bind-ok` marker; tools/ci/check_tls.sh R5 forbids
 # publishing a plain-HTTP token port from this directory at all.
 #
+# SETTINGS KEPT ELSEWHERE. ATLAS_ENV_FILE, ATLAS_SECRETS_DIR and ATLAS_CADDY_SITES_DIR move .env,
+# ./secrets/ and the extra Caddy sites to a directory of your own, so this checkout stays as it
+# was published (docs/oss/guides/operations.md, section 11). Unset, the paths are the ones above.
+#
 # WHY `env_file: .env` FOR atlas-api AND atlas-mcp (the homelab compose has none): every
 # variable the code reads is listed in .env.example (tools/ci/check_env_example.py fails when
 # one is missing), and with env_file what .env says is what the process sees, so the homelab's
@@ -151,7 +155,7 @@ services:
     healthcheck:
       disable: true
     env_file:
-      - .env
+      - ${ATLAS_ENV_FILE:-.env}
     environment: *api-environment
     secrets: *api-secrets
     networks:
@@ -173,7 +177,7 @@ services:
     command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8443",
               "--ssl-certfile", "/run/secrets/api_origin_cert", "--ssl-keyfile", "/run/secrets/api_origin_key"]
     env_file:
-      - .env
+      - ${ATLAS_ENV_FILE:-.env}
     environment:
       <<: *api-environment
       # TASK-1419: /api/health warns (`cert_warnings`) before the install's server certificate
@@ -202,9 +206,10 @@ services:
     # Liveness (/healthz: no database, no token) on the TLS listener, from inside the
     # container, with the certificate verified against origin-ca.crt (api-origin.crt names
     # 127.0.0.1). The Host header must be one atlas-api answers for, or the gate's Host check
-    # makes it a 421: ATLAS_PUBLIC_HOST, which reaches the container through env_file.
+    # makes it a 421: ATLAS_PUBLIC_HOST, with the port ATLAS_PUBLIC_URL carries, if any (the gate
+    # admits a port other than 443 only when it is named). Both reach the container through env_file.
     healthcheck:
-      test: ["CMD", "python", "-c", "import os, ssl, urllib.request as u; u.urlopen(u.Request('https://127.0.0.1:8443/healthz', headers={'Host': os.environ['ATLAS_PUBLIC_HOST']}), timeout=4, context=ssl.create_default_context(cafile='/run/secrets/origin_ca'))"]
+      test: ["CMD", "python", "-c", "import os, ssl, urllib.parse as p, urllib.request as u; port = p.urlsplit(os.environ.get('ATLAS_PUBLIC_URL', '').strip()).port; u.urlopen(u.Request('https://127.0.0.1:8443/healthz', headers={'Host': os.environ['ATLAS_PUBLIC_HOST'] + (f':{port}' if port else '')}), timeout=4, context=ssl.create_default_context(cafile='/run/secrets/origin_ca'))"]
       interval: 10s
       timeout: 5s
       start_period: 30s
@@ -221,7 +226,7 @@ services:
     command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8493",
               "--ssl-certfile", "/run/secrets/mcp_origin_cert", "--ssl-keyfile", "/run/secrets/mcp_origin_key"]
     env_file:
-      - .env
+      - ${ATLAS_ENV_FILE:-.env}
     environment:
       # The API's TLS front (atlas-tls, the alias `atlas-api` on the `mcp` network). https is
       # required by app/tls.py; the certificate is checked against ONLY the install CA.
@@ -265,6 +270,8 @@ services:
       dockerfile: Dockerfile
     environment:
       CADDY_PUBLIC_HOST: ${ATLAS_PUBLIC_HOST:?set ATLAS_PUBLIC_HOST in .env (see .env.example)}
+      # Only the health site uses it: its Host is the public one, with the port when there is one.
+      CADDY_PUBLIC_URL: ${ATLAS_PUBLIC_URL:-https://${ATLAS_PUBLIC_HOST}}
       CADDY_TLS_MODE: ${ATLAS_TLS_MODE:-files}
       CADDY_CLIENT_AUTH: ${ATLAS_TLS_CLIENT_AUTH:-off}
     ports:
@@ -287,6 +294,14 @@ services:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy:/etc/caddy/oss:ro
       - ../caddy/tls:/etc/caddy/tls:ro
+      # Extra sites of your own (*.caddy), imported at the end of the Caddyfile; the shipped
+      # directory holds none. A directory that does not exist stops `up`, never an empty mount.
+      - type: bind
+        source: ${ATLAS_CADDY_SITES_DIR:-./caddy/sites}
+        target: /etc/caddy/sites
+        read_only: true
+        bind:
+          create_host_path: false
       # Issued certificates (ACME) and Caddy's own CA (internal mode) survive a recreate.
       - atlas-tls-data:/data
       - atlas-tls-config:/config
@@ -339,7 +354,7 @@ services:
     healthcheck:
       disable: true        # a one-shot, like atlas-migrate
     env_file:
-      - .env
+      - ${ATLAS_ENV_FILE:-.env}
     volumes:
       - ./retrieval_check.py:/opt/atlas-oss/retrieval_check.py:ro
     networks:
@@ -463,7 +478,7 @@ services:
     healthcheck:
       disable: true        # the image's HEALTHCHECK probes the API's listener, not this loop
     env_file:
-      - .env
+      - ${ATLAS_ENV_FILE:-.env}
     environment: *api-environment
     secrets: *api-secrets
     volumes:
@@ -479,41 +494,42 @@ services:
 
 secrets:
   # Written by ../../scripts/init-secrets.sh (and init-certs.sh), never committed (.gitignore
-  # `secrets/`). Paths are relative to this directory.
+  # `secrets/`). Paths are relative to this directory, unless ATLAS_SECRETS_DIR names another one
+  # (docs/oss/guides/operations.md, section 11).
   db_password:
-    file: ./secrets/db_password
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/db_password
   db_url:
-    file: ./secrets/db_url
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/db_url
   password_pepper:
-    file: ./secrets/password_pepper
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/password_pepper
   token_pepper:
-    file: ./secrets/token_pepper
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/token_pepper
   # TLS. The install CA by default; with your own PKI, put your files at the same paths (see
   # .env.example, "TLS").
   atlas_ca:
-    file: ./secrets/tls/ca.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/ca.crt
   tls_cert:
-    file: ./secrets/tls/server.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/server.crt
   tls_key:
-    file: ./secrets/tls/server.key
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/server.key
   client_ca:
-    file: ${ATLAS_TLS_CLIENT_CA_FILE:-./secrets/tls/client-ca.crt}
+    file: ${ATLAS_TLS_CLIENT_CA_FILE:-${ATLAS_SECRETS_DIR:-./secrets}/tls/client-ca.crt}
   mcp_client_cert:
-    file: ./secrets/tls/mcp-client.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/mcp-client.crt
   mcp_client_key:
-    file: ./secrets/tls/mcp-client.key
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/mcp-client.key
   # OSS-26 D: the origin listeners' certificates and the CA atlas-tls checks them against. All
   # from init-certs.sh (or --origin-only on an install made before them, or with its own PKI).
   origin_ca:
-    file: ./secrets/tls/origin-ca.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/origin-ca.crt
   api_origin_cert:
-    file: ./secrets/tls/api-origin.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/api-origin.crt
   api_origin_key:
-    file: ./secrets/tls/api-origin.key
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/api-origin.key
   mcp_origin_cert:
-    file: ./secrets/tls/mcp-origin.crt
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/mcp-origin.crt
   mcp_origin_key:
-    file: ./secrets/tls/mcp-origin.key
+    file: ${ATLAS_SECRETS_DIR:-./secrets}/tls/mcp-origin.key
   # ATLAS_TLS_MODE=acme-cloudflare only: a file holding the Cloudflare DNS token. /dev/null
   # otherwise (the other modes read no token).
   cf_dns_api_token:

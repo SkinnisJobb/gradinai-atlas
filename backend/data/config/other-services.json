@@ -15,7 +15,10 @@
     {"name": "ATLAS_MCP_OAUTH_SCOPES", "summary": "The scopes an MCP client is told to ask its identity provider for."}
   ],
   "compose": [
-    {"name": "ATLAS_PUBLIC_HOST", "part": "atlas-system", "summary": "The host name the install is reached on.", "use": "atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host"},
+    {"name": "ATLAS_PUBLIC_HOST", "part": "atlas-system", "summary": "The host name the install is reached on.", "use": "atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host, with ATLAS_PUBLIC_URL's port if it has one"},
+    {"name": "ATLAS_ENV_FILE", "part": "atlas-system", "summary": "The install's settings file, when it is not deploy/oss/.env.", "use": "the env_file of every Atlas service"},
+    {"name": "ATLAS_SECRETS_DIR", "part": "atlas-system", "summary": "The directory of the install's secret files, when it is not deploy/oss/secrets/.", "use": "the directory every file secret is mounted from"},
+    {"name": "ATLAS_CADDY_SITES_DIR", "part": "atlas-system", "summary": "A directory of extra Caddy sites for the TLS front.", "use": "atlas-tls's mount at /etc/caddy/sites, imported at the end of its Caddyfile"},
     {"name": "ATLAS_TLS_MODE", "part": "atlas-system", "summary": "Where the TLS front's certificate comes from.", "use": "atlas-tls (CADDY_TLS_MODE)"},
     {"name": "ATLAS_TLS_CLIENT_AUTH", "part": "atlas-system", "summary": "Whether the TLS front asks for a client certificate.", "use": "atlas-tls (CADDY_CLIENT_AUTH)"},
     {"name": "ATLAS_TLS_BIND", "part": "atlas-system", "summary": "The host address the TLS front publishes on.", "use": "atlas-tls's published port"},

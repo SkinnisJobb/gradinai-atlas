@@ -625,7 +625,8 @@ def main(argv: list) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--servers", type=Path, default=DEFAULT_SERVERS)
     ap.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
-    ap.add_argument("--env", type=Path, default=Path(".env"))
+    ap.add_argument("--env", type=Path, default=Path(os.environ.get("ATLAS_ENV_FILE") or ".env"),
+                    help="the settings file (default: ATLAS_ENV_FILE, else ./.env)")
     ap.add_argument("--out", type=Path, default=Path("gateway") / "agentgateway.yaml")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args(argv)

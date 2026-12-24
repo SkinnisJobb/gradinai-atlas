@@ -195,6 +195,13 @@ jobs:
           bash -n tools/ci/test_init_certs.sh
           bash tools/ci/test_init_certs.sh
 
+      # An install that keeps .env and ./secrets/ outside the checkout (operations.md, section 11),
+      # and the comparison of running containers with the pinned release images (section 3).
+      - name: the scripts follow ATLAS_ENV_FILE and ATLAS_SECRETS_DIR; image-status compares digests
+        run: |
+          bash tools/ci/test_settings_dir.sh
+          bash tools/ci/test_image_status.sh
+
       # ARO task 4.1: scripts/openshift/new-secrets.py against a fake `oc` shows no pepper on
       # stdout, stderr, oc's argv or oc's environment, and refuses a second run.
       - name: "openshift new-secrets.py: no secret shown, refuses a second run"

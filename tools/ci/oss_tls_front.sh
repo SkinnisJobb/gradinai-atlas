@@ -104,12 +104,15 @@ host_port() {  # host_port <container port> -> the ephemeral 127.0.0.1 port dock
     echo "$hp"
 }
 
+PUBLIC_URL=https://localhost   # ATLAS_PUBLIC_URL, as the compose file passes it
+SITES=                         # a directory of extra sites, as ATLAS_CADDY_SITES_DIR; none by default
 start_front() {  # start_front <off|require> [origin CA file, default the install's]
     local origin_ca=${2:-$PKI/origin-ca.crt}
     docker rm -f "$P-tls" >/dev/null 2>&1 || true
     docker run -d --name "$P-tls" --network "$P-mcp" --network-alias atlas-api \
         -p "127.0.0.1::8443" -p "127.0.0.1::9443" \
-        -e CADDY_PUBLIC_HOST=localhost -e CADDY_TLS_MODE=files -e CADDY_CLIENT_AUTH="$1" \
+        -e CADDY_PUBLIC_HOST=localhost -e CADDY_PUBLIC_URL="$PUBLIC_URL" -e CADDY_TLS_MODE=files -e CADDY_CLIENT_AUTH="$1" \
+        ${SITES:+-v "$SITES:/etc/caddy/sites:ro" -e CADDY_TUNNEL_ADDRESS="$TUNNEL"} \
         -v "$ROOT/deploy/oss/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
         -v "$ROOT/deploy/oss/caddy:/etc/caddy/oss:ro" \
         -v "$ROOT/deploy/caddy/tls:/etc/caddy/tls:ro" \
@@ -254,6 +257,47 @@ docker stop "$P-mcp-origin" >/dev/null
 if hc; then bad "TASK-1470: the healthcheck passes with atlas-mcp-origin down"
 else ok "TASK-1470: with atlas-mcp-origin down the healthcheck fails (a dead leg is an unhealthy atlas-tls)"; fi
 docker start "$P-mcp-origin" >/dev/null
+
+# --- a public URL with a port, and an extra site (operations.md, section 11) -------------------
+# The stubs double as peers of the extra site: the atlas-mcp stub is the tunnel, the atlas-api
+# stub is somebody else on the same network.
+echo "-- a public URL with a port, and deploy/oss/caddy/examples/tunnel.caddy as an extra site --"
+mkdir -p "$TMP/sites"
+cp "$ROOT/deploy/oss/caddy/examples/tunnel.caddy" "$TMP/sites/"
+TUNNEL=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$P-mcp-origin")
+PUBLIC_URL=https://localhost:8443/ SITES=$TMP/sites
+start_front off
+if hc; then ok "the healthcheck passes with an extra site and a public URL on another port"
+else bad "the healthcheck fails with an extra site and a public URL on another port"; fi
+body=$(docker exec "$P-tls" wget -q -T 4 -O - http://127.0.0.1:8081/healthz 2>/dev/null || true)
+case "$body" in
+    *'"host": "localhost:8443"'*) ok "the health site's Host carries the port of the public URL" ;;
+    *) bad "the health site's Host with a public URL on :8443: $body" ;;
+esac
+from() {  # from <container>: GET the extra site as that peer, reporting a client address
+    docker exec "$1" python -c "
+import http.client, socket, ssl
+x = ssl.create_default_context(cadata='''$(cat "$PKI/ca.crt")''')
+c = http.client.HTTPConnection('$P-tls')
+c.sock = x.wrap_socket(socket.create_connection(('$P-tls', 8450), 5), server_hostname='localhost')
+c.request('GET', '/api/health', headers={'Host': 'localhost', 'CF-Connecting-IP': '203.0.113.7'})
+r = c.getresponse()
+print(r.status, 'csp=%s' % bool(r.getheader('Content-Security-Policy')), r.read().decode())" 2>&1 || true
+}
+body=$(from "$P-mcp-origin")
+case "$body" in
+    "200 csp=True"*'"cf_ip": "203.0.113.7"'*) ok "extra site: the tunnel's client address reaches atlas-api, with the security headers" ;;
+    *) bad "extra site, from the tunnel: $body" ;;
+esac
+body=$(from "$P-origin")
+case "$body" in "403 "*) ok "extra site: any other peer is a 403" ;; *) bad "extra site, from another peer: $body" ;; esac
+body=$(curl -sS --max-time 5 --cacert "$PKI/ca.crt" -H "CF-Connecting-IP: 203.0.113.9" "https://localhost:$PUB/api/health")
+case "$body" in
+    *'"cf_ip": "203.0.113.9"'*) bad "with an extra site, the public door believes a client-sent address: $body" ;;
+    *'"cf_ip": "'*) ok "with an extra site, the public door still sets the client address itself" ;;
+    *) bad "public door beside an extra site: $body" ;;
+esac
+PUBLIC_URL=https://localhost SITES=
 
 # --- the origin leg fails closed on another CA (OSS-26 D) ------------------------------------
 echo "-- origin-ca.crt of another CA --"

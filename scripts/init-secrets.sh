@@ -2,7 +2,7 @@
 # init-secrets.sh: every secret an Atlas OSS install needs, as files under ./secrets/ (OSS-10).
 #
 # Run once, from the directory holding the compose file (deploy/oss/), after `cp .env.example
-# .env`. It writes, in ./secrets/ of the CURRENT directory and nowhere else:
+# .env`. It writes, in ./secrets/ of the CURRENT directory (or ATLAS_SECRETS_DIR) and nowhere else:
 #
 #   db_password       the Postgres password (read by the postgres image's entrypoint)
 #   db_url            the DSN atlas-api connects with, carrying that password
@@ -25,14 +25,13 @@
 #                  init-certs.sh --force for that). To change the database password of an
 #                  install, run rotate-db-password.sh instead (operations.md, section 4).
 #   --host NAME    the public name for the certificate; repeatable. Default: ATLAS_PUBLIC_HOST
-#                  from ./.env (a configuration file; nothing secret is read from it).
+#                  from ./.env, or ATLAS_ENV_FILE (configuration; nothing secret is read from it).
 #
 # Exit 0 on success, 1 on a refusal or failure, 2 on a usage error.
 
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-OUT=./secrets
 FORCE=0
 HOSTS=()
 
@@ -50,8 +49,26 @@ while [ $# -gt 0 ]; do
 done
 command -v openssl >/dev/null || die "openssl is not on PATH"
 
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git check-ignore -q "$OUT/.init-secrets-probe" || die "$OUT is inside a git work tree and NOT ignored; refusing to write secrets there"
+# Where this install keeps its settings: ATLAS_ENV_FILE and ATLAS_SECRETS_DIR, the names compose
+# reads (operations.md, section 11). ATLAS_SECRETS_DIR may also be a line of the settings file.
+ENV_FILE=${ATLAS_ENV_FILE:-./.env}
+[ -z "${ATLAS_ENV_FILE:-}" ] || [ -f "$ENV_FILE" ] || die "ATLAS_ENV_FILE names $ENV_FILE, which does not exist"
+SECRETS_DIR=${ATLAS_SECRETS_DIR:-}
+if [ -z "$SECRETS_DIR" ] && [ -f "$ENV_FILE" ]; then
+    SECRETS_DIR=$(sed -n -E 's/^[[:space:]]*ATLAS_SECRETS_DIR[[:space:]]*=[[:space:]]*"?([^"#]*[^"#[:space:]])"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
+    case "$SECRETS_DIR" in *[\$\']*) die "ATLAS_SECRETS_DIR in $ENV_FILE must be a plain path (no \$, no single quotes)" ;; esac
+fi
+SECRETS_DIR=${SECRETS_DIR:-./secrets}
+OUT=$SECRETS_DIR
+export ATLAS_SECRETS_DIR=$OUT   # for init-certs.sh, below
+
+# Never write into a git work tree unless git ignores the path, whichever work tree the directory
+# is in: this checkout (it does: .gitignore `secrets/`) or a repository of your own settings.
+case "$OUT" in /*|[A-Za-z]:*) probe=$OUT ;; *) probe=$PWD/$OUT ;; esac
+near=$probe
+while [ ! -d "$near" ]; do near=$(dirname "$near"); done
+if git -C "$near" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$near" check-ignore -q "$probe/.init-secrets-probe" || die "$OUT is inside a git work tree and NOT ignored; refusing to write secrets there"
 fi
 
 SECRETS=(db_password db_url password_pepper token_pepper)
@@ -62,8 +79,8 @@ if [ "$FORCE" = 0 ]; then
 fi
 
 # The public host, from .env when not given. Only that one line is looked at.
-if [ ${#HOSTS[@]} -eq 0 ] && [ -f ./.env ]; then
-    h=$(sed -n -E 's/^[[:space:]]*ATLAS_PUBLIC_HOST[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' ./.env | tail -n 1)
+if [ ${#HOSTS[@]} -eq 0 ] && [ -f "$ENV_FILE" ]; then
+    h=$(sed -n -E 's/^[[:space:]]*ATLAS_PUBLIC_HOST[[:space:]]*=[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$ENV_FILE" | tail -n 1)
     [ -n "$h" ] && HOSTS+=("$h")
 fi
 
