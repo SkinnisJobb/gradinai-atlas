@@ -646,6 +646,11 @@ _MSG_CONTEXT = (
     "Password must not contain your username or the name of this service. "
     "Choose something unrelated to this account."
 )
+#: The same refusal when the install has added words of its own (ATLAS_PASSWORD_CONTEXT_WORDS).
+_MSG_CONTEXT_OWN_WORDS = (
+    "Password must not contain your username, the name of this service or another "
+    "name this install does not allow. Choose something unrelated to this account."
+)
 _MSG_BREACHED = (
     "This password appears in a public list of passwords exposed in breaches, "
     "so it cannot be used here. Choose a different one — a longer, unrelated "
@@ -655,8 +660,9 @@ _MSG_BREACHED = (
 #: Context words rejected as a blocklist entry (SP 800-63B rev 4 explicitly
 #: permits context-specific words on the blocklist). This is NOT a composition
 #: rule: it constrains content, not character classes. The words are
-#: `distribution.PASSWORD_CONTEXT_WORDS` (STORY-oss-23 A4b), unchanged.
-_CONTEXT_WORDS = tuple(settings.distribution.PASSWORD_CONTEXT_WORDS)
+#: `distribution.PASSWORD_CONTEXT_WORDS` (STORY-oss-23 A4b), plus the install's own
+#: from ATLAS_PASSWORD_CONTEXT_WORDS (`settings.load_password_context_words`).
+_CONTEXT_WORDS = settings.load_password_context_words()
 
 
 def _has_control_characters(text: str) -> bool:
@@ -693,8 +699,10 @@ def check_password_policy(
             handle = normalise_username(username)
             if len(handle) >= 3:
                 words.append(handle)
-        if any(word.casefold() in folded for word in words if word):
-            return PolicyResult(False, "context_word", _MSG_CONTEXT)
+        if any(normalise_password(word).casefold() in folded for word in words if word):
+            own = len(_CONTEXT_WORDS) > len(settings.distribution.PASSWORD_CONTEXT_WORDS)
+            return PolicyResult(False, "context_word",
+                                _MSG_CONTEXT_OWN_WORDS if own else _MSG_CONTEXT)
 
     breach = None
     if breach_check:
