@@ -6908,6 +6908,8 @@ NODES = [
                     "| `ATLAS_PRODUCT_NAME` | plain | atlas-api | The product's display name. |\n"
                     "| `ATLAS_PRIVACY_CONTACT` | plain | atlas-api | The mailbox the privacy page names. |\n"
                     "| `ATLAS_PRIVACY_HOSTING` | plain | atlas-api | Where the privacy page says the data is hosted, as plain text. |\n"
+                    "| `ATLAS_PRIVACY_CONTROLLER` | plain | atlas-api | Who the privacy page says holds the data, as plain text. |\n"
+                    "| `ATLAS_PRIVACY_COMPANY_NOTE` | plain | atlas-api | A sentence after the privacy page's controller line, as plain text. |\n"
                     "| `ATLAS_LANDING` | plain | atlas-api | Which public landing page / serves: v1 (today's) or v2 (the product website). |\n"
                     "| `ATLAS_FRONTEND_DIR` | plain | atlas-api | The directory the board and its assets are served from. |\n"
                 ),
@@ -7183,6 +7185,8 @@ NODES = [
                     "`ATLAS_PRIVACY_HOSTING`, where your privacy page says the data is hosted, has a usable default:\n"
                     "one PostgreSQL database on your own server, not copied to a third party. That is true of this\n"
                     "install as it stands, so change it (one plain-text paragraph) only if it is not true for you.\n"
+                    "`ATLAS_PRIVACY_CONTROLLER` puts your organisation's name on the same page, which otherwise says\n"
+                    "\"The operator of this install\".\n"
                     "\n"
                     "`ATLAS_PUBLIC_URL` matters most: the login origins, the hosts on which an agent's Bearer token is\n"
                     "honoured, and the OIDC redirect URI are all derived from it. Keep it in step with\n"

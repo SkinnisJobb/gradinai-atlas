@@ -9,8 +9,9 @@ and commands a stale-deploy warning names, whether the v0 tables exist, and (A4b
 the privacy page's controller line and company note, the v0 `Component.owner`
 default and the words a password may not contain.
 `settings.py` reads each of them from `backend/distribution.py` and keeps its own
-names for them (`settings.DEFAULT_SEED_PROFILE` and the rest); an environment
-variable still overrides each one.
+names for them (`settings.DEFAULT_SEED_PROFILE` and the rest). An environment
+variable overrides each one, so an install never edits this file; the one without a
+variable is the v0 `Component.owner` default, a role word on a table that is off here.
 
 THIS COPY IS THE PUBLIC ONE. In project-atlas it lives at
 `tools/carve/overlay/backend/distribution.py` and nothing imports it from there;
@@ -71,14 +72,16 @@ DEFAULT_DEPLOY_HINT_HOST = "atlas.example.test"
 DEFAULT_DEPLOY_HINTS = {}
 
 #: The privacy page's controller line: who holds the data. A role, not a name; an
-#: install that wants its own name there edits this copy.
+#: install puts its own name there with ATLAS_PRIVACY_CONTROLLER.
 DEFAULT_PRIVACY_CONTROLLER = "The operator of this install"
 #: The privacy page's sentence after the controller line, HTML. Empty: the neutral
-#: page has no company note, and the paragraph renders without it.
+#: page has no company note, and the paragraph renders without it. An install sets its
+#: own, as plain text, with ATLAS_PRIVACY_COMPANY_NOTE.
 PRIVACY_COMPANY_NOTE = ""
 
 #: What an unset `Component.owner` means on the v0 table (off by default here).
 DEFAULT_COMPONENT_OWNER = "owner"
 
-#: The context words a password may not contain: the product's name.
+#: The context words a password may not contain: the product's name. An install adds its
+#: own with ATLAS_PASSWORD_CONTEXT_WORDS.
 PASSWORD_CONTEXT_WORDS = ("atlas",)
