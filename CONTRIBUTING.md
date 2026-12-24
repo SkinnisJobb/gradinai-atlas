@@ -22,6 +22,16 @@ Please do not include secrets, credentials, real hostnames or personal data in c
 pull requests. Report a security problem privately, as [SECURITY.md](SECURITY.md) describes, not in
 an issue or a pull request.
 
+A push to a public branch is public at once. To have what you push checked first, run this once in
+your clone (details in the [development guide](docs/oss/CONTRIBUTING.md#check-before-you-push)):
+
+```bash
+python tools/scrub/outgoing.py install
+```
+
+If your environment provides an Atlas connection, read the bound work item there; never copy its
+text, ids or addresses into this repository, commits or pull requests.
+
 ## Licence of contributions
 
 Atlas is licensed under the [Apache License, Version 2.0](LICENSE). Contributions are made under the
