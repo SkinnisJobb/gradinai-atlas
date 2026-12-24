@@ -2048,7 +2048,9 @@ jobs:
           counts() { xq "SELECT t || '=' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', t), false, true, '')))[1]::text FROM (SELECT tablename::text AS t FROM pg_tables WHERE schemaname = 'public') s ORDER BY t"; }
 
           echo "=== atlas-api stopped: nothing may be connected to the database a restore replaces"
-          "${DC[@]}" stop atlas-api
+          # And the front: its health check looks up atlas-api-origin, and while no container has that
+          # name Docker passes the question on to the host's resolver, which the egress check counts.
+          "${DC[@]}" stop atlas-tls atlas-api
           counts > "$SMOKE_DIR/counts.before"
           grep -qE '^node=[1-9]' "$SMOKE_DIR/counts.before"
 
@@ -2088,6 +2090,13 @@ jobs:
             sleep 2
           done
           echo "atlas-api: $st"; [ "$st" = healthy ]
+          "${DC[@]}" start atlas-tls
+          for _ in $(seq 1 60); do
+            st=$(docker inspect -f '{{.State.Health.Status}}' "$("${DC[@]}" ps -q atlas-tls)")
+            [ "$st" = healthy ] && break
+            sleep 2
+          done
+          echo "atlas-tls: $st"; [ "$st" = healthy ]
           code=$(printf 'header = "Authorization: Bearer %s"\n' "$(<"$SMOKE_DIR/alice.token")" \
             | curl -sS -K - --cacert "$SMOKE_CA" -o /dev/null -w '%{http_code}' "$SMOKE_URL/api/me")
           echo "GET /api/me with alice's agent token, after the restore: $code"; [ "$code" = 200 ]
