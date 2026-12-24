@@ -153,6 +153,18 @@ run "$d" --origin-only
 run "$d" --origin-only --client-only
 [ "$RC" = 2 ] && pass "--origin-only with --client-only is a usage error" || fail "--origin-only --client-only" "rc=$RC"
 
+# 9b. acme-cloudflare: the public name stays out, or Caddy would never request the public certificate.
+d=$(fresh acme "$ENV_BASE
+ATLAS_TLS_MODE=acme-cloudflare")
+run "$d"
+if [ "$RC" = 0 ] && ! has_name "$d" DNS:atlas.example.test && has_name "$d" DNS:atlas-api && grep -q "public name: none (ATLAS_TLS_MODE=acme-cloudflare" "$d/out"; then
+    pass "acme-cloudflare: the certificate leaves out ATLAS_PUBLIC_HOST, and the script says why"
+else fail "acme-cloudflare: the certificate leaves out ATLAS_PUBLIC_HOST, and the script says why" "rc=$RC san=$(san "$d") $(cat "$d/out")"; fi
+run "$d" --force --host atlas.example.test
+if [ "$RC" = 0 ] && has_name "$d" DNS:atlas.example.test && grep -q "WARNING: ATLAS_TLS_MODE=acme-cloudflare" "$d/out"; then
+    pass "acme-cloudflare: an explicit --host is kept, with a warning"
+else fail "acme-cloudflare: an explicit --host is kept, with a warning" "rc=$RC san=$(san "$d") $(cat "$d/out")"; fi
+
 # 10. no key is ever printed. grep reads the files itself: never `cat ... | grep -q` under pipefail.
 # grep -q exits at its first match, cat dies of SIGPIPE writing the rest, and the pipeline's status
 # turns the match into a miss, so a printed key passed (TASK-1504; TASK-1502 for the same race).
