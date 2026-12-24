@@ -169,6 +169,10 @@ permissions:
 
 env:
   SMOKE_HOST: atlas.test
+  # A GitHub-hosted runner sometimes has a listener of its own on 127.0.0.2:443 (`outbound-proxy`),
+  # and then 0.0.0.0:443 cannot be bound. The tests only use 127.0.0.1, so the jobs on port 443
+  # publish there. The shipped default, every address, is what the `settings-dir` job starts on 8443.
+  SMOKE_BIND: 's/^ATLAS_TLS_BIND=0\.0\.0\.0$/ATLAS_TLS_BIND=127.0.0.1/'
   SMOKE_URL: https://atlas.test
 
 jobs:
@@ -230,8 +234,8 @@ jobs:
           set -euo pipefail
           cp .env.example .env
           # What .env.example says to set: the public name (and so ATLAS_PUBLIC_URL, the MCP
-          # host lists) and the privacy contact. Nothing else is changed.
-          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" .env
+          # host lists) and the privacy contact. And the bind address ($SMOKE_BIND, at the top).
+          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" -e "$SMOKE_BIND" .env
           echo "--- .env against .env.example (the whole of what this install changed):"
           diff .env.example .env || true
           bash ../../scripts/init-secrets.sh
@@ -1884,7 +1888,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
-          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" .env
+          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" -e "$SMOKE_BIND" .env
           bash ../../scripts/init-secrets.sh
           echo "=== the URL and the CA, as docs/oss/guides/external-postgres.md says"
           # Builtins only: the password is on no command line. init-secrets.sh's db_url is replaced
@@ -2458,7 +2462,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
-          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" .env
+          sed -i -e "s/atlas\.example\.com/$SMOKE_HOST/g" -e "s/privacy@example\.com/privacy@$SMOKE_HOST/" -e "$SMOKE_BIND" .env
           bash ../../scripts/init-secrets.sh
           echo "=== release-images.env of $PREV_TAG"
           # No `gh` on the self-hosted runners: the REST API, the token as curl config on stdin.
