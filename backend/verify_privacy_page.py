@@ -30,6 +30,9 @@ the corrected text where a later edit cannot quietly drop it:
      homelab copy it is byte for byte the paragraph auth.py held before (a hash, frozen
      below), and the other three A4b values equal the literals they replaced. The neutral
      copy is checked by `verify_fresh_install.py` §G.
+  H. ATLAS_PRIVACY_CONTROLLER and ATLAS_PRIVACY_COMPANY_NOTE replace that paragraph's two
+     values, HTML-escaped, and ATLAS_PASSWORD_CONTEXT_WORDS adds words to the password check
+     without removing the built-in ones (the same child process as E).
 
 It needs NO database: it renders `auth._privacy_page()` and drives the route through
 a TestClient on the app's auth middleware alone. Throwaway peppers are set as plain
@@ -41,6 +44,7 @@ Run:
 from __future__ import annotations
 
 import base64
+import json
 import os
 import sys
 from pathlib import Path
@@ -53,7 +57,9 @@ FAILURES: list[str] = []
 for _k in ("ATLAS_AUDIT_READS", "ATLAS_AUDIT_RETENTION_DAYS", "ATLAS_REQUIRE_SECRET_FILES"):
     os.environ.pop(_k, None)
 if "--child-hosting" not in sys.argv:  # the child is given its override by the parent
-    os.environ.pop("ATLAS_PRIVACY_HOSTING", None)
+    for _k in ("ATLAS_PRIVACY_HOSTING", "ATLAS_PRIVACY_CONTROLLER", "ATLAS_PRIVACY_COMPANY_NOTE",
+               "ATLAS_PASSWORD_CONTEXT_WORDS"):
+        os.environ.pop(_k, None)
 os.environ.setdefault("ATLAS_PASSWORD_PEPPER", base64.b64encode(os.urandom(32)).decode())
 os.environ.setdefault("ATLAS_TOKEN_PEPPER", base64.b64encode(os.urandom(32)).decode())
 os.environ.setdefault("ATLAS_LOGIN_ORIGINS", "https://testserver")
@@ -74,6 +80,8 @@ _OLD_CONTROLLER_PARAGRAPH_SHA256 = "ad7253c4f90e08c67ddadee6b8ace28418115f69c1b5
 _OLD_COMPONENT_OWNER_SHA256 = "f0365f540d6c3abf1c55b0a233c80f5502f2921eafcf779ef74b11ebe02e924c"
 _OLD_CONTEXT_WORDS_SHA256 = "ddd9023916d65b72d687a72048d10011aefa3754f6951c3265155fc9d41a3e84"
 HOSTILE_HOSTING = "Our <b>own</b> server & \"nobody\" else's <script>x</script>"
+HOSTILE_CONTROLLER = "Example <i>Company</i> & Sons"
+HOSTILE_NOTE = "Registered \"<img src=x>\" & number 1."
 
 
 def check(label: str, condition: bool, detail: str = "") -> None:
@@ -83,8 +91,17 @@ def check(label: str, condition: bool, detail: str = "") -> None:
 
 
 def _child_hosting() -> int:
-    """Render the page with ATLAS_PRIVACY_HOSTING set (the parent sets it)."""
+    """Render the page with the identity variables set (the parent sets them)."""
     import auth
+    import passwords
+
+    def verdict(candidate):
+        got = passwords.check_password_policy(candidate, breach_check=False)
+        return [got.ok, got.code, got.message == passwords._MSG_CONTEXT_OWN_WORDS]
+
+    print("WORDS " + json.dumps([verdict(w) for w in (
+        "a long EXAMPLECORP phrase", "caf\u00e9berg is a long phrase", "a long Atlas phrase",
+        "nothing to do with it at all")]))
     sys.stdout.write(auth._privacy_page())
     return 0
 
@@ -167,7 +184,9 @@ def main() -> int:
     check("E4 a blank override keeps the default",
           settings.load({"ATLAS_LOGIN_ORIGINS": "https://testserver",
                          "ATLAS_PRIVACY_HOSTING": "   "}).privacy_hosting == FROZEN_HOSTING)
-    env = dict(os.environ, ATLAS_PRIVACY_HOSTING=HOSTILE_HOSTING, PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, ATLAS_PRIVACY_HOSTING=HOSTILE_HOSTING,
+               ATLAS_PRIVACY_CONTROLLER=HOSTILE_CONTROLLER, ATLAS_PRIVACY_COMPANY_NOTE=HOSTILE_NOTE,
+               ATLAS_PASSWORD_CONTEXT_WORDS="ExampleCorp, cafe\u0301berg", PYTHONIOENCODING="utf-8")
     out = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child-hosting"],
                          env=env, capture_output=True, text=True, encoding="utf-8")
     child = out.stdout
@@ -225,6 +244,37 @@ def main() -> int:
         check("G5 homelab: the password context words are the literal before the seam",
               hashlib.sha256(repr(tuple(passwords._CONTEXT_WORDS)).encode("utf-8")).hexdigest()
               == _OLD_CONTEXT_WORDS_SHA256)
+
+    print("H. the install's own controller, company note and password words")
+    check("H1 set: the paragraph is the install's controller and note, HTML-escaped",
+          "<p><strong>%s</strong> holds it. %s</p>" % (
+              html.escape(HOSTILE_CONTROLLER), html.escape(HOSTILE_NOTE)) in child)
+    check("H2 set: no markup from either reaches the page", "<i>" not in child and "<img" not in child)
+    blank = settings.load({"ATLAS_PRIVACY_CONTROLLER": "  ", "ATLAS_PRIVACY_COMPANY_NOTE": " "})
+    check("H3 blank: the distribution's controller, and no note from the setting",
+          blank.privacy_controller == distribution.DEFAULT_PRIVACY_CONTROLLER
+          and blank.privacy_company_note == "")
+    line = next((ln for ln in child.splitlines() if ln.startswith("WORDS ")), "WORDS null")
+    got = json.loads(line[len("WORDS "):])
+    check("H4 a password with an added word is refused in any case and Unicode form, a built-in "
+          "word still is, and an unrelated password is accepted",
+          got == [[False, "context_word", True]] * 3 + [[True, "", False]], str(got))
+    built_in = tuple(distribution.PASSWORD_CONTEXT_WORDS)
+    check("H5 unset, blank or only commas: exactly the built-in words",
+          all(settings.load_password_context_words(e) == built_in for e in (
+              {}, {"ATLAS_PASSWORD_CONTEXT_WORDS": "  "}, {"ATLAS_PASSWORD_CONTEXT_WORDS": " , ,"})))
+    try:
+        settings.load_password_context_words({"ATLAS_PASSWORD_CONTEXT_WORDS": "examplecorp,ab"})
+        refused = None
+    except settings.SettingsError as exc:
+        refused = exc
+    check("H6 a word under three characters is refused, naming the variable",
+          refused is not None and refused.variable == "ATLAS_PASSWORD_CONTEXT_WORDS"
+          and "ATLAS_PASSWORD_CONTEXT_WORDS" in str(refused), repr(refused))
+    check("H7 a reserved-domain mailbox is recognised as a placeholder, a real one is not",
+          all(settings.load({"ATLAS_PRIVACY_CONTACT": c}).privacy_contact_is_placeholder is want
+              for c, want in (("privacy@example.com", True), ("p@mail.example.org", True),
+                              ("privacy@localhost", False))))
 
     print()
     if FAILURES:

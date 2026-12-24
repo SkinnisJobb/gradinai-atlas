@@ -688,11 +688,14 @@ PRIVACY_HOSTING = SETTINGS.privacy_hosting
 #: The controller, TODAY. GDPR attaches to whoever is controller at the time,
 #: and the company does not exist yet (registration is deferred to ~2026-10),
 #: so the answer is a natural person and saying otherwise would be false.
-#: The value is `distribution.DEFAULT_PRIVACY_CONTROLLER` (STORY-oss-23 A4b), unchanged.
-PRIVACY_CONTROLLER = settings.distribution.DEFAULT_PRIVACY_CONTROLLER
-#: The sentence after the controller line, HTML: `distribution.PRIVACY_COMPANY_NOTE`
-#: (A4b), unchanged. Empty in the neutral copy, and the paragraph then ends at "holds it."
-PRIVACY_COMPANY_NOTE = settings.distribution.PRIVACY_COMPANY_NOTE
+#: The value is `distribution.DEFAULT_PRIVACY_CONTROLLER` (STORY-oss-23 A4b) unless
+#: `ATLAS_PRIVACY_CONTROLLER` overrides it. Plain text, escaped where it is rendered.
+PRIVACY_CONTROLLER = SETTINGS.privacy_controller
+#: The sentence after the controller line, HTML: `ATLAS_PRIVACY_COMPANY_NOTE`, which is plain
+#: text and so escaped HERE, else `distribution.PRIVACY_COMPANY_NOTE` (A4b), unchanged. Empty in
+#: the neutral copy, and the paragraph then ends at "holds it."
+PRIVACY_COMPANY_NOTE = (html.escape(SETTINGS.privacy_company_note)
+                        or settings.distribution.PRIVACY_COMPANY_NOTE)
 
 SESSION_COOKIE = "__Host-atlas_session"
 PRE_COOKIE = "__Host-atlas_pre"

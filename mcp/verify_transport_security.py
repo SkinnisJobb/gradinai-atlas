@@ -28,6 +28,7 @@ exit 1 if any failed.
 
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -209,6 +210,35 @@ def _call(http, token, sid, name, arguments, host=None):
         return r, {"raw": content}
 
 
+def check_refusal_log(http) -> None:
+    """A refused Host or Origin names its setting in the server log, and only there."""
+    records = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    keep, server_log = Keep(), logging.getLogger("atlas-mcp")
+    server_log.addHandler(keep)
+    try:
+        for name, body, kw in (
+                ("ATLAS_MCP_ALLOWED_HOSTS", "Invalid Host header", {"host": "evil.example.com"}),
+                ("ATLAS_MCP_ALLOWED_ORIGINS", "Invalid Origin header",
+                 {"host": DOOR, "origin": "https://evil.example.com"})):
+            records.clear()
+            r, _, _ = _session(http, T_ALEX, **kw)
+            check(f"the refusal's log line names {name} and says the default list is in force",
+                  len(records) == 1 and name in records[0] and "built-in default" in records[0]
+                  and "evil.example.com" not in records[0], str(records))
+            check("...and the client's answer is the SDK's, naming no setting",
+                  r.text == body and "ATLAS" not in str(r.headers), f"{r.text[:120]!r}")
+        records.clear()
+        _session(http, T_ALEX, host=DOOR)
+        check("an accepted request logs no such line", not records, str(records))
+    finally:
+        server_log.removeHandler(keep)
+
+
 # --------------------------------------------------------------------------- #
 # B-E. The whole server
 # --------------------------------------------------------------------------- #
@@ -273,6 +303,7 @@ def sections_b_to_e() -> None:
                 r, msg, sid = _session(http, T_ALEX, host=host)
                 check(f"Host {host}: 421 and no session", r.status_code == 421 and not sid,
                       f"{r.status_code} {r.text[:120]!r}")
+            check_refusal_log(http)
             r, msg, sid = _session(http, T_ALEX, host=DOOR)
             r2, _ = _rpc(http, T_ALEX, "tools/list", {}, sid=sid, rid=2, host="evil.example.com")
             check("a foreign Host on an EXISTING session is 421 too", r2.status_code == 421,

@@ -128,7 +128,7 @@ current `master`, before it is merged.
 | | OSS config | `.env.example` out of step with the variables the code reads, the browser security headers, the compose file's network rules, the gateway configuration, or `init-secrets.sh` |
 | `install-smoke` | install smoke | installing `deploy/oss` from `.env.example` on a clean runner, then signing in, minting agent tokens and calling the MCP. Runs when deploy, backend, mcp, frontend, scripts, tests or `tools/ci` change. |
 | | backend suite via pytest | the pytest wrapper |
-| `scrub` | scrub | a personal reference in an enforced path. See [The scrub gate](#the-scrub-gate). |
+| `scrub` | scrub | a personal reference in an enforced path, in the name of an added file, or in the pull request's title, body or branch name. See [The scrub gate](#the-scrub-gate). |
 | `sast` | SAST, secrets, end-of-life, locks | a new high Semgrep or Bandit finding, a leaked secret (gitleaks), a runtime near end of support, or a `requirements-lock.txt` out of step with `requirements.txt` |
 | `sbom-sca` | SBOM + SCA | a fixable critical or high vulnerability in an image, a lock file or the vendored JavaScript. One scan job per artefact, then this gate over all of them. On a pull request that changes no dependency a finding is a warning (it predates the change); master, the weekly run and a release fail on it. |
 | `images` | build, check and scan | the hardened images fail to build, fail their checks or fail the vulnerability gate |
@@ -232,6 +232,33 @@ In examples, use `example.com` for domains and email addresses, `atlas.example.c
 addresses from the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`)
 for IP addresses. A genuine exception goes in `tools/scrub/allowlist.txt`, with a comment that says
 why. Expect a reviewer to ask about it.
+
+On a pull request the same patterns read the title, the body, the branch name and the names of added
+files. Editing the title or body runs the check again. The body of a Dependabot pull request is
+skipped, because it quotes public release notes. Images and other binary files cannot be scanned:
+the run summary lists the new and changed ones, and a person has to look at them.
+
+### Check before you push
+
+CI runs after the push, when the branch is already public. A pre-push hook runs the same patterns
+first. It is off until you turn it on, once per clone (it covers the clone's worktrees):
+
+```bash
+python tools/scrub/outgoing.py install --denylist <file>
+```
+
+Leave out `--denylist` if you have none; the generic patterns still run. The file stays outside the
+repository, and its path is kept in the clone's git config as `scrub.denylist`. The
+`SCRUB_DENYLIST_FILE` environment variable overrides it.
+
+The hook reads every commit the remote does not have yet: added lines, also when a later commit
+removes them, names of added files, commit and tag messages, and the branch or tag name. On a
+finding it stops the push and prints the place, the line and the rule, not the text. Rewrite the
+commits that hold it; removing it in a new commit still publishes the old one. It does not check a
+commit's author and committer. `git push --no-verify` skips the hook.
+
+The hook runs a copy of the scanner, so run the command again after `tools/scrub/` changes. Delete
+`pre-push` in the clone's hooks directory to turn it off.
 
 ## Architecture decisions
 

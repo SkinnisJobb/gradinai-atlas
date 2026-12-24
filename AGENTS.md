@@ -46,7 +46,10 @@ an install's.
 
 - Commit a secret, a token, a real hostname, a private address or a personal name, including in a
   test or a fixture. Use `example.com`, `atlas.example.com` and the documentation IP ranges.
-  `tools/scrub/scan.py` enforces this in CI.
+  `tools/scrub/scan.py` enforces this in CI, after the push has made it public. Stop it earlier:
+  `python tools/scrub/outgoing.py install` turns on a pre-push check for the clone.
+- If your environment provides an Atlas connection, read the bound work item there; never copy its
+  text, ids or addresses into this repository, commits or pull requests.
 - Weaken the gate to make a test pass. There is no setting that turns authentication off, and tests
   mint their own credentials against the real gate.
 - Edit a generated page by hand. Change its source and rerun the generator.
