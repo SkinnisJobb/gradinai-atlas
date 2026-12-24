@@ -1640,6 +1640,11 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         if touched:
             record_graph_event(s, "node.update", entity_type="node", entity_id=workitem_id,
                                detail={"fields": sorted(touched), "via": "workitem"})
+        elif not (status_was_set or assignee_provided):
+            # No field to apply: no event below either, and the answer is the stored item, so
+            # this is a read (audit_log). Not refused: a body of only unknown keys is a 200
+            # with `warnings` by contract (STORY-oss-14).
+            audit_log.record_read(request, "PATCH /api/workitem/{workitem_id}", [workitem_id])
         # `status_was_set` is the caller naming `status`, which is an assertion
         # and is recorded even when it re-asserts the current value (same rule
         # as `POST /api/node/{id}/status`). The second clause is the hole beside
@@ -1818,7 +1823,7 @@ def _last_attested(s: Session, node_id: str) -> dict | None:
 
 
 @router.get("/api/workitem/{workitem_id}/acceptance-proposal")
-def get_acceptance_proposal(workitem_id: str) -> JSONResponse:
+def get_acceptance_proposal(workitem_id: str, request: Request) -> JSONResponse:
     """The item's current acceptance, its pending proposal (or null) and its
     latest attested change (or null): everything the board's Acceptance section
     needs beyond the node read."""
@@ -1827,6 +1832,8 @@ def get_acceptance_proposal(workitem_id: str) -> JSONResponse:
         if refusal is not None:
             return refusal
         p = _pending_proposal(s, workitem_id)
+        audit_log.record_read(
+            request, "GET /api/workitem/{workitem_id}/acceptance-proposal", [workitem_id])
         return JSONResponse({
             "node_id": workitem_id,
             "acceptance": _acceptance_list(s, workitem_id),

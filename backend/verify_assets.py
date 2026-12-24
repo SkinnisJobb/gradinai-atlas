@@ -160,6 +160,10 @@ def main() -> int:
     r = c.get("/board/legacy")
     check("/board/legacy serves the legacy page", r.status_code == 200 and "legacy board" in r.text,
           f"{r.status_code} {r.text[:60]!r}")
+    from routers import assets
+    for path, want in (("/board", assets.BOARD_CSP), ("/board/legacy", assets.BOARD_LEGACY_CSP)):
+        got = c.get(path).headers.get("content-security-policy")
+        check(f"{path} carries its own Content-Security-Policy", got == want, f"{got!r}")
     r = c.get("/board/v2?node=x&pane=board", follow_redirects=False)
     check("/board/v2 redirects to /board and keeps its query", r.status_code == 301
           and r.headers.get("location") == "/board?node=x&pane=board", f"{r.status_code} {r.headers.get('location')}")

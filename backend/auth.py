@@ -256,6 +256,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
+import body_limit
 import identity
 from identity import flows as _flows  # step-up grants (TASK-1415); importing reads nothing
 import models_auth
@@ -959,15 +960,23 @@ async def _read_form(request: Request) -> dict[str, str]:
     at all.
 
     A body over `MAX_FORM_BYTES` is discarded rather than parsed: the login POST
-    is unauthenticated and internet-facing.
+    is unauthenticated and internet-facing. The limit bounds what is READ, not only
+    what is parsed: a larger `Content-Length` is refused before the first byte, and
+    a body without one (chunked) stops being read when it passes the limit.
     """
     ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     if ctype != "application/x-www-form-urlencoded":
         return {}
-    raw = await request.body()
-    if len(raw) > MAX_FORM_BYTES:
-        logger.warning("form body of %d bytes discarded on %s", len(raw), request.url.path)
+    declared = body_limit.declared_length(request.scope)
+    if declared is not None and declared > MAX_FORM_BYTES:
+        logger.warning("form body over %d bytes discarded on %s", MAX_FORM_BYTES, request.url.path)
         return {}
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_FORM_BYTES:
+            logger.warning("form body over %d bytes discarded on %s", MAX_FORM_BYTES, request.url.path)
+            return {}
+        raw += chunk
     parsed = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
     return {key: values[0] for key, values in parsed.items() if values}
 
@@ -1135,8 +1144,8 @@ def _resolve_token(s: Session, raw: str) -> Optional[Principal]:
     # is what makes re-enabling them a deliberate, per-agent act. This is the
     # second line, for the routes that never pass through that command:
     #
-    #   * the login-throttle HARD DISABLE (`_record_login_failure`, below) sets
-    #     `disabled_at` on a person directly and has no idea agents exist;
+    #   * a person disabled by the login throttle before it stopped writing
+    #     `disabled_at` (it now only pauses password sign-in, `_fail_login`);
     #   * `bot link` can attach an agent to an ALREADY-disabled person, which no
     #     cascade will ever revisit;
     #   * anything that disables a row by hand.
@@ -2321,7 +2330,8 @@ def _do_login(request: Request, username: str, password: str, csrf_token: str,
             )
         decision = passwords.evaluate_throttle(state)
         if not decision.allowed:
-            _event(s, "throttle_engaged", ip=ip, user_agent=ua, reason="account_backoff")
+            _event(s, "throttle_engaged", ip=ip, user_agent=ua,
+                   reason="password_sign_in_paused" if decision.lockout else "account_backoff")
             s.commit()
             return _json(passwords.HTTP_TOO_MANY_REQUESTS,
                          {"error": "rate_limited", "detail": passwords.GENERIC_LOGIN_FAILURE_MESSAGE},
@@ -2432,11 +2442,14 @@ def _fail_login(s: Session, key: str, throttle_row: Optional[AuthLoginThrottle],
     _event(s, "login_fail", user_id=user.id if user else None, ip=ip, user_agent=ua,
            reason=reason, detail="failed_count=%d" % updated.failed_count)
 
-    # NIST SP 800-63B §3.2.2 SHALL: a hard cap exists. Behind the 300 s backoff
-    # it takes days to reach, so it is the compliance floor, not the mechanism.
-    if decision.hard_disable and user is not None and user.disabled_at is None:
-        user.disabled_at = _now()
-        _event(s, "lockout_engaged", user_id=user.id, ip=ip, reason="hard_disable_threshold")
+    # The long pause (passwords.py §5) is the throttle row's `retry_after`, already set above.
+    # NEVER `disabled_at`: whoever fails here is unauthenticated, and disabling the account
+    # would also stop its sessions, its agents and its SSO sign-in. The event is written once,
+    # on the failure that starts the pause, and for an unknown name too (with no user_id).
+    if decision.lockout and updated.failed_count == passwords.LOCKOUT_THRESHOLD:
+        _event(s, "lockout_engaged", user_id=user.id if user else None, ip=ip,
+               reason="password_sign_in_paused",
+               detail="until=%s" % updated.retry_after.isoformat(timespec="seconds"))
     s.commit()
 
     if not ip_decision.allowed:

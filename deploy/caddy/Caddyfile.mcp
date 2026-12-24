@@ -22,6 +22,12 @@
 {$CADDY_SITE}:8446 {
 	import /etc/caddy/tls/{$CADDY_TLS_MODE:acme-cloudflare}.caddy
 
+	# The same limit as atlas-api's (backend/body_limit.py), so an oversized upload also stops here.
+	# Requests only: responses, the MCP event streams included, are not limited.
+	request_body {
+		max_size 16MiB
+	}
+
 	# Only the MCP endpoint, the health probe and the OAuth protected-resource metadata
 	# (RFC 9728, STORY-oss-25: served only while ATLAS_OAUTH_RESOURCE is set, else a 404
 	# from atlas-mcp) are proxied; anything else is a 404 from here and never reaches the app.

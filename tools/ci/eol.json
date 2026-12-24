@@ -30,7 +30,8 @@
     },
     "go": {
       "cycles": {
-        "1.26": {"eol": null, "note": "ubi9/go-toolset:1.26 compiles the UBI Caddy (deploy/caddy/Dockerfile.ubi). A Go release is supported until two newer ones exist; endoflife.date sets the date then, and the weekly --online run reports it"}
+        "1.26": {"eol": null},
+        "1.27": {"eol": null, "note": "ubi9/go-toolset:1.27 compiles the UBI Caddy (deploy/caddy/Dockerfile.ubi). A Go release is supported until two newer ones exist; endoflife.date sets the date then, and the weekly --online run reports it"}
       }
     },
     "nodejs": {

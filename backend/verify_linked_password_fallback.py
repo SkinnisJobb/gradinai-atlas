@@ -47,7 +47,7 @@ import os
 import sys
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -96,7 +96,7 @@ import app  # noqa: E402
 import auth  # noqa: E402
 import identity  # noqa: E402
 import passwords  # noqa: E402
-from models_auth import AuthEvent, AuthSession, AuthUser, AuthUserIdpState  # noqa: E402
+from models_auth import AuthEvent, AuthLoginThrottle, AuthSession, AuthUser, AuthUserIdpState  # noqa: E402
 
 failures: list[str] = []
 
@@ -455,6 +455,35 @@ def section_d() -> None:
           and last_fail_reason() == "unknown_user", f"{rc} {last_fail_reason()}")
 
 
+def section_d_paused() -> None:
+    print("\n-- D2. a password sign-in pause does not reach single sign-on --")
+    reset_limits()
+    now = datetime.now(timezone.utc)
+    with app.session() as s:
+        s.add(AuthLoginThrottle(key_hash=passwords.throttle_key("ned"),
+                                failed_count=passwords.LOCKOUT_THRESHOLD, first_failed_at=now,
+                                last_failed_at=now, retry_after=now + timedelta(hours=11)))
+        s.commit()
+    c = client()
+    tok = c.get("/auth/login").text.split('name="csrf_token" value="')[1].split('"')[0]
+    r = c.post("/auth/login", data={"username": "ned", "password": PERSONAL_PW, "csrf_token": tok},
+               headers={"Origin": TEST_ORIGIN}, follow_redirects=False)
+    check("ned's password sign-in is paused (429)", r.status_code == 429, str(r.status_code))
+    c = client()  # sso_login() would clear the pause first, so its steps are spelled out here
+    r = c.get("/auth/oidc/start", follow_redirects=False)
+    c.get(STUB.authorize(r.headers.get("location", ""), {
+        "sub": SUBS["ned"], "groups": GROUPS_OK, "email": SUBS["ned"] + "@example.com"}),
+        follow_redirects=False)
+    check("...and he signs in with SSO meanwhile", c.get("/api/me").status_code == 200, last_fail_reason())
+    rc, out, _e = run_admin("user", "unlock", "oidc:" + SUBS["ned"])
+    with app.session() as s:
+        left = s.get(AuthLoginThrottle, passwords.throttle_key("ned"))
+    check("user unlock finds a linked account's pause under its local name", rc == 0 and left is None, out)
+    rc, out, _e = run_admin("user", "unlock", "oidc:" + SUBS["oli"])
+    check("user unlock on an account with no local name has nothing to clear",
+          rc == 0 and "no failed sign-in attempts" in out, out)
+
+
 def section_e() -> None:
     print("\n-- E. ATLAS_LOCAL_LOGIN=break-glass (local,oidc): flagged accounts only --")
     bgl = user(SUBS["bgl"])
@@ -511,6 +540,7 @@ def main() -> int:
         section_b()
         section_c()
         section_d()
+        section_d_paused()
         section_e()
         section_f()
         section_g()

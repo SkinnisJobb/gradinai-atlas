@@ -293,6 +293,9 @@ def edit_intent(intent_id: int, body: IntentPatch, request: Request) -> JSONResp
                                entity_id=row.node_id,
                                detail={"intent_id": intent_id, "slug": row.slug,
                                        "fields": sorted(applied)})
+        else:
+            # Nothing applied: the answer is the stored intent, so this is a read (audit_log).
+            audit_log.record_read(request, "PATCH /api/intent/{intent_id}", [row.node_id])
         payload = _intent_json(row)
         s.commit()   # same reason as create_intent above
         return JSONResponse(payload)
