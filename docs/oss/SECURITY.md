@@ -62,6 +62,9 @@ dependencies, because those fail open when someone adds a route and forgets the 
 - **Host allow-list.** A `Host` header outside the configured origins gets `421` before any handler
   runs. This blocks host-header injection and DNS rebinding. `atlas-mcp` applies the same rule with
   its own list (`ATLAS_MCP_ALLOWED_HOSTS`).
+- **Request size limit.** `atlas-api` reads at most 16 MiB of a request body and answers a larger one
+  with `413` (`backend/body_limit.py`); a sign-in form is limited to 64 KiB. The shipped Caddy
+  configurations carry the 16 MiB limit too.
 - **Two credential branches, never both.** `Authorization: Bearer` is a machine. A
   `__Host-atlas_session` cookie is a person. A request that presents both is refused with `400`.
 - **Machines are never redirected.** A caller with a Bearer header, or any `/api/` path, gets `401`
@@ -103,7 +106,9 @@ With project RBAC on, the caller's project role is checked as well. See
 under `ATLAS_PASSWORD_PEPPER`. The Argon2id parameters are RFC 9106's second recommended set:
 64 MiB, t=3, p=4. Candidate passwords are checked against a bundled list of breached passwords.
 Logins are throttled per account and per source address, and every success and failure is written
-to `auth_event`.
+to `auth_event`. After 100 consecutive failures for one name, password sign-in for that name pauses
+for 12 hours. The account itself is not disabled: its sessions, its agents and single sign-on carry
+on, and `atlas-admin user unlock` ends the pause early.
 
 **Sessions** use a 256-bit random id. The database stores only `HMAC(pepper, id)`, so a database
 leak yields no live session. The cookie is `__Host-atlas_session`, with `Secure`, `HttpOnly`,
@@ -262,8 +267,8 @@ No CORS middleware is installed: every browser caller is same-origin.
 - **Export.** `GET /api/audit/export?since=&until=&kinds=` streams all three trails as JSON Lines,
   oldest first, for a SIEM. Two callers may use it: an owner's browser session, or an `admin`-scoped
   token whose linked person is a live owner. That owner is re-checked on every call. Everyone else
-  gets `403`. The export never contains content, search strings, passwords, hashes, tokens or
-  session ids.
+  gets `403`. The export never contains search strings, passwords, hashes, tokens or session ids. A
+  `graph_event` line carries the event's `detail`, which for an acceptance change holds the criteria.
 
 ## Supply chain
 

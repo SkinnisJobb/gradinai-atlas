@@ -26,6 +26,12 @@
 		resolvers 1.1.1.1 8.8.8.8
 	}
 
+	# atlas-api's own limit (backend/body_limit.py), so an oversized upload also stops here.
+	# Requests only: responses, the MCP event streams included, are not limited.
+	request_body {
+		max_size 16MiB
+	}
+
 	encode gzip
 
 	reverse_proxy {$CADDY_UPSTREAM} {

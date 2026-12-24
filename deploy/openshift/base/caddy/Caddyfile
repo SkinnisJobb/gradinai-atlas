@@ -102,9 +102,18 @@
 	@board_legacy path /board/legacy
 	@not_board_legacy not path /board/legacy
 	header @not_board_legacy Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-	header @board_legacy Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-uqEYzVErqOU/i8hkErbH8GXAj2kpteGxdE5qc0/DX4E=' 'sha256-XDXTAAqAHycihZ+oMbHNywZ2abo5pKOL+n6K4FTsIyk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	header @board_legacy Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-uqEYzVErqOU/i8hkErbH8GXAj2kpteGxdE5qc0/DX4E=' 'sha256-GkOSroV8ZDR/Ig0V8TM7qmzoVeZtercQOrja7fZ95No='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	@hsts not host localhost 127.0.0.1 ::1
 	header @hsts Strict-Transport-Security "max-age=31536000"
+}
+
+# The largest request body, on every door that carries API or MCP calls: atlas-api's own limit
+# (backend/body_limit.py; backend/verify_request_limits.py checks the two agree). Requests only:
+# responses, the MCP event streams included, are not limited.
+(body_limit) {
+	request_body {
+		max_size 16MiB
+	}
 }
 
 # The public door, behind the Route. The Host header is forwarded unchanged: atlas-api matches it
@@ -114,6 +123,7 @@
 		protocols tls1.2 tls1.3
 	}
 	import security_headers
+	import body_limit
 
 	# The OAuth protected-resource metadata (RFC 9728, STORY-oss-25) is atlas-mcp's: it is served
 	# only while ATLAS_OAUTH_RESOURCE is set, and is atlas-mcp's 404 otherwise.
@@ -146,6 +156,7 @@ atlas-tls.{$POD_NAMESPACE}.svc:9443 {
 	tls /run/secrets/tls/tls.crt /run/secrets/tls/tls.key {
 		import /etc/caddy/client-auth-{$CADDY_CLIENT_AUTH:off}.caddy
 	}
+	import body_limit
 	reverse_proxy https://atlas-api.{$POD_NAMESPACE}.svc:8443 {
 		import origin_tls atlas-api.{$POD_NAMESPACE}.svc
 		header_up Host {hostport}

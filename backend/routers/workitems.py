@@ -35,6 +35,7 @@ from deps import (
     EDGE_FAMILY_RULES,
     _check_family,
     _existing_binding,
+    _refuse_contains_loop,
     _refuse_second_binding,
     _attribute_validation_response,
     _acceptance_list,
@@ -1507,6 +1508,13 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         if refused is not None:
             return refused
 
+        # `_check_work_parent` above already answers 400 for a loop it can see. This is the rule
+        # every `contains` writer shares, and its lock covers two moves made at the same time.
+        if new_parent_node is not None:
+            refused = _refuse_contains_loop(s, new_parent_node.id, workitem_id)
+            if refused is not None:
+                return refused
+
         # -- was this row reconciled from a file BEFORE this edit? captured --
         # -- before the flip below, same as edit_node ------------------------
         was_git = models_graph.origin_is_git_value(n.origin)
@@ -1663,6 +1671,11 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         if touched:
             record_graph_event(s, "node.update", entity_type="node", entity_id=workitem_id,
                                detail={"fields": sorted(touched), "via": "workitem"})
+        elif not (status_was_set or assignee_provided):
+            # No field to apply: no event below either, and the answer is the stored item, so
+            # this is a read (audit_log). Not refused: a body of only unknown keys is a 200
+            # with `warnings` by contract (STORY-oss-14).
+            audit_log.record_read(request, "PATCH /api/workitem/{workitem_id}", [workitem_id])
         # `status_was_set` is the caller naming `status`, which is an assertion
         # and is recorded even when it re-asserts the current value (same rule
         # as `POST /api/node/{id}/status`). The second clause is the hole beside
@@ -1841,7 +1854,7 @@ def _last_attested(s: Session, node_id: str) -> dict | None:
 
 
 @router.get("/api/workitem/{workitem_id}/acceptance-proposal")
-def get_acceptance_proposal(workitem_id: str) -> JSONResponse:
+def get_acceptance_proposal(workitem_id: str, request: Request) -> JSONResponse:
     """The item's current acceptance, its pending proposal (or null) and its
     latest attested change (or null): everything the board's Acceptance section
     needs beyond the node read."""
@@ -1850,6 +1863,8 @@ def get_acceptance_proposal(workitem_id: str) -> JSONResponse:
         if refusal is not None:
             return refusal
         p = _pending_proposal(s, workitem_id)
+        audit_log.record_read(
+            request, "GET /api/workitem/{workitem_id}/acceptance-proposal", [workitem_id])
         return JSONResponse({
             "node_id": workitem_id,
             "acceptance": _acceptance_list(s, workitem_id),

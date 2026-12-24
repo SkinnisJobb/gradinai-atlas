@@ -67,6 +67,7 @@ import re
 import sys
 import uuid
 from typing import Any, Iterator, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -363,6 +364,31 @@ class _CallerAuth(httpx.Auth):
         if labels is not None:
             request.headers["X-Atlas-Tool"], request.headers["X-Request-ID"] = labels
         yield request
+
+
+def path_segment(value: Any) -> str:
+    """`value` (an id a caller supplied) as exactly ONE segment of an API path.
+
+    Every id a tool puts into a path goes through here; verify_path_segments.py fails on
+    one that does not. This is about the URL only. Which ids exist, and who may use them,
+    is atlas-api's answer: it accepts any text as a node id, so spaces, colons, `?`, `#`,
+    `%` and non-ASCII are encoded, not refused.
+
+    Refused, because no request can carry them as one segment:
+      - "" and the dot segments, which httpx and proxies resolve away (`quote` leaves dots
+        as they are, and an encoded dot is still a dot segment);
+      - a "/", also when encoded: the ASGI server decodes %2F before routing, so atlas-api
+        would see two segments, and no `{id}` route can address such a node;
+      - text that is not valid Unicode, and NUL, which PostgreSQL cannot store.
+    """
+    text = str(value) if isinstance(value, (str, int)) else ""
+    if text in ("", ".", "..") or "/" in text or "\x00" in text:
+        raise AtlasError("invalid_request", f"{value!r:.200} cannot be used as an id")
+    try:
+        return quote(text, safe="")
+    except UnicodeEncodeError as exc:
+        raise AtlasError(
+            "invalid_request", f"{value!r:.200} cannot be used as an id: not valid Unicode") from exc
 
 
 def _to_atlas_error(method: str, path: str, resp: httpx.Response) -> AtlasError:

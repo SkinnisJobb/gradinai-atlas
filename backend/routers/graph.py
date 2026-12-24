@@ -425,31 +425,69 @@ def graph(request: Request, focus: str | None = None, depth: int = 2,
         return resp
 
 
-def _graph_tree_node(nid: str, kids_of: dict[str, list[str]],
-                     nodes: dict[str, GraphNode], counts: dict[str, dict],
-                     seen: set[str], loads: dict[str, dict] | None = None,
-                     include_prose: bool = False,
-                     assignees: dict[str, dict] | None = None,
-                     prose: str | None = None) -> dict:
-    """Recursively project the `contains` DAG into a tree dict (cycle-safe)."""
-    n = nodes[nid]
-    out = _trim_prose(
-        _graph_node_json(n, counts, loads, include_prose=include_prose,
-                         assignees=assignees),
-        prose)
-    children = []
-    if nid not in seen:
-        seen = seen | {nid}
-        for child_id in sorted(kids_of.get(nid, [])):
-            if child_id in nodes:
-                children.append(_graph_tree_node(child_id, kids_of, nodes, counts, seen, loads,
-                                                  include_prose, assignees, prose))
-    out["children"] = children
-    return out
+#: The most entries one `/api/graph/tree` or `/api/graph/outline` answer holds. Reaching it
+#: stops the walk and sets `truncated`. Far above a real graph: with each node's children
+#: listed once, an answer has at most one entry per root plus one per `contains` edge.
+CONTAINS_ENTRY_CAP = 20_000
+#: The most levels, for the same two routes. A deeper graph is read on with `root=`.
+CONTAINS_DEPTH_CAP = 200
+
+
+def _contains_walk(roots: list[str], kids_of: dict[str, list[str]],
+                   max_depth: int = 0) -> tuple[list[tuple], bool]:
+    """The `contains` DAG in display order: `([(id, parent_entry, depth, is_last, elsewhere)],
+    truncated)`. `parent_entry` is an index into the same list, None for a root.
+
+    EACH NODE'S CHILDREN ARE LISTED ONCE. Several parents is normal (ADR 0030), and every
+    parent still lists the node; only one of those entries carries the subtree, and the others
+    have `elsewhere` set. Repeating the subtree under every parent multiplies at each shared
+    layer. This is also what makes a loop in the data harmless here.
+
+    THE ENTRY THAT CARRIES THEM IS THE FIRST ONE AT THE NODE'S SMALLEST DEPTH, not simply the
+    first one reached: with `max_depth` set, a deep first entry could spend the node's one
+    expansion where the depth limit cuts it short, and lose descendants that a shorter route
+    reaches. This way everything within `max_depth` of a root is in the answer.
+
+    Iterative: the depth of the data must not be able to exhaust the interpreter's stack.
+    """
+    max_depth = min(max_depth or CONTAINS_DEPTH_CAP, CONTAINS_DEPTH_CAP)
+    min_depth = {r: 0 for r in roots}
+    frontier, depth = list(min_depth), 0
+    while frontier:
+        depth += 1
+        nxt = []
+        for nid in frontier:
+            for kid in kids_of.get(nid, ()):
+                if kid not in min_depth:
+                    min_depth[kid] = depth
+                    nxt.append(kid)
+        frontier = nxt
+
+    entries: list[tuple] = []
+    truncated = False
+    expanded: set[str] = set()
+    stack = [(r, None, 0, True) for r in reversed(roots)]
+    while stack:
+        if len(entries) >= CONTAINS_ENTRY_CAP:
+            return entries, True
+        nid, parent, depth, is_last = stack.pop()
+        kids = sorted(set(kids_of.get(nid, ())))
+        elsewhere = False
+        if kids and (nid in expanded or depth > min_depth[nid]):
+            kids, elsewhere = [], True
+        elif kids and depth + 1 >= max_depth:
+            kids, truncated = [], True
+        elif kids:
+            expanded.add(nid)
+        at = len(entries)
+        entries.append((nid, parent, depth, is_last, elsewhere))
+        for i in range(len(kids) - 1, -1, -1):
+            stack.append((kids[i], at, depth + 1, i == len(kids) - 1))
+    return entries, truncated
 
 
 @router.get("/api/graph/tree")
-def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse:
+def graph_tree(request: Request, include_prose: int = 0, prose: str | None = None) -> JSONResponse:
     """`contains`-only projection of the node/edge store as a tree (roots = nodes
     with no incoming `contains` edge).
 
@@ -469,6 +507,12 @@ def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse
     `prose=none` is the shape of the graph and nothing else. See the
     `_PROSE_TIERS` note above `/api/graph` for the measurement behind it, and
     for why no tier is the default.
+
+    A node with several parents is listed under each of them, and its children
+    under ONE: the other entries have `children: []` and
+    `children_elsewhere: true` (absent otherwise). `truncated` is true when the
+    answer stopped at `CONTAINS_ENTRY_CAP` entries or `CONTAINS_DEPTH_CAP`
+    levels.
     """
     bad = _prose_tier_or_400(prose)
     if bad is not None:
@@ -494,11 +538,26 @@ def graph_tree(include_prose: int = 0, prose: str | None = None) -> JSONResponse
         counts = attention_derive(s, visible_ids=visible_ids)
         loads = attention_work_load(s, visible_ids=visible_ids)
         roots = sorted(nid for nid in nodes if nid not in has_parent)
-        return JSONResponse({
-            "roots": [_graph_tree_node(r, kids_of, nodes, counts, set(), loads,
-                                        bool(include_prose), _assignee_map(s), prose)
-                      for r in roots]
-        })
+        assignees = _assignee_map(s)
+        entries, truncated = _contains_walk(roots, kids_of)
+        built: list[dict] = []
+        for nid, parent, _depth, _last, elsewhere in entries:
+            out = _trim_prose(
+                _graph_node_json(nodes[nid], counts, loads, include_prose=bool(include_prose),
+                                 assignees=assignees),
+                prose)
+            out["children"] = []
+            if elsewhere:
+                out["children_elsewhere"] = True
+            built.append(out)
+            if parent is not None:
+                built[parent]["children"].append(out)
+        body = {
+            "roots": [out for out, entry in zip(built, entries) if entry[1] is None],
+            "truncated": truncated,
+        }
+        audit_log.record_read(request, "GET /api/graph/tree", audit_log.tree_ids(body["roots"]))
+        return JSONResponse(body)
 
 
 @router.get("/api/graph/outline")
@@ -513,7 +572,9 @@ def graph_outline(request: Request, root: str | None = None,
     1% was edges. An agent traversing that spends its context on descriptions
     it did not ask for, then has none left to reason with.
 
-    So: one line per node, `id [type]`, about 40 bytes. The whole world tree
+    So: one line per node and parent, `id [type]`, about 40 bytes. A node with
+    several parents is on a line under each, and its children are listed under
+    one of them; the other lines end in `(children shown elsewhere)`. The whole world tree
     lands in a few KB. Read the shape here, then fetch the ONE node whose
     prose you actually need with `GET /api/node/{id}`.
 
@@ -528,15 +589,16 @@ def graph_outline(request: Request, root: str | None = None,
                    hierarchy, so an unfiltered walk falls straight through an
                    epic into every story and task beneath it. Pass
                    `families=all` if you genuinely want the backlog too.
-      max_depth  — 0 (default) = unlimited. Otherwise stop after N levels and
+      max_depth  — 0 (default) = `CONTAINS_DEPTH_CAP` levels. Otherwise stop after N levels and
                    report `truncated: true`, so a deep tree cannot silently
-                   look complete.
+                   look complete. `truncated` is also set when the answer
+                   stopped at `CONTAINS_ENTRY_CAP` lines; narrow it with `root`.
       names      — 1 appends ` · <name>` to each line. Off by default: ids in
                    this estate are already descriptive, and the name is
                    usually a near-duplicate of it.
 
     Returns `{text, count, roots, truncated}` — `text` is the rendered tree,
-    `count` is how many nodes it actually contains. Compare `count` against
+    `count` is how many different nodes it actually contains. Compare `count` against
     what you expected rather than eyeballing the text; a `families` filter
     that matched nothing renders as an empty string, which reads like a fault
     and is not one.
@@ -571,39 +633,21 @@ def graph_outline(request: Request, root: str | None = None,
         roots = [root] if root is not None else sorted(
             nid for nid in nodes if nid not in has_parent)
 
+        entries, truncated = _contains_walk(roots, kids_of, max_depth)
+        counted = dict.fromkeys(e[0] for e in entries)  # a set, in the order served (the audit's)
         lines: list[str] = []
-        counted: dict[str, None] = {}  # a set that keeps the order served (the audit's)
-        truncated = False
-
-        def walk(nid: str, prefix: str, is_last: bool, depth: int, seen: frozenset) -> None:
-            nonlocal truncated
+        prefixes: list[str] = []  # per entry: what its children's lines start with
+        for nid, parent, depth, is_last, elsewhere in entries:
             n = nodes[nid]
-            if depth == 0:
-                stem = ""
-            else:
-                stem = prefix + ("└─ " if is_last else "├─ ")
+            prefix = "" if parent is None else prefixes[parent]
+            stem = "" if depth == 0 else prefix + ("└─ " if is_last else "├─ ")
+            prefixes.append(prefix if depth == 0 else prefix + ("   " if is_last else "│  "))
             line = f"{stem}{n.id} [{n.type}]"
             if names and n.name:
                 line += f" · {n.name}"
+            if elsewhere:
+                line += " (children shown elsewhere)"
             lines.append(line)
-            counted[nid] = None
-
-            # CYCLE GUARD. `contains` is a DAG, not a tree — several parents is
-            # normal (ADR 0030) — so a node can legitimately be reached twice.
-            # Re-entering the same node ON ITS OWN PATH is what must not happen.
-            if nid in seen:
-                return
-            if max_depth and depth + 1 >= max_depth:
-                if kids_of.get(nid):
-                    truncated = True
-                return
-            kids = sorted(kids_of.get(nid, []))
-            child_prefix = prefix if depth == 0 else prefix + ("   " if is_last else "│  ")
-            for i, kid in enumerate(kids):
-                walk(kid, child_prefix, i == len(kids) - 1, depth + 1, seen | {nid})
-
-        for r in roots:
-            walk(r, "", True, 0, frozenset())
 
         audit_log.record_read(request, "GET /api/graph/outline", iter(counted))
         return JSONResponse({

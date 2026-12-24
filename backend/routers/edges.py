@@ -6,15 +6,17 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 import auth         # THE GATE (TASK-967) + service tokens (TASK-968)
-from models_graph import Edge as GraphEdge, Node as GraphNode
+from models_graph import Edge as GraphEdge, Node as GraphNode, contains_would_loop
 from db import session
 from deps import (
     _graph_edge_json,
     record_graph_event,
     EDGE_FAMILY_RULES,
     _check_family,
+    _refuse_contains_loop,
     _refuse_second_binding,
     EdgeDelete,
     _visible_node_ids,
@@ -80,6 +82,11 @@ def create_edge(body: EdgeWrite, request: Request) -> JSONResponse:
             if refuse is not None:
                 return refuse
 
+        if body.edge_type == "contains":
+            refuse = _refuse_contains_loop(s, body.src, body.dst)
+            if refuse is not None:
+                return refuse
+
         e = GraphEdge(src=body.src, dst=body.dst, edge_type=body.edge_type,
                       directed=body.directed, origin="atlas")
         s.add(e)
@@ -97,6 +104,22 @@ def create_edge(body: EdgeWrite, request: Request) -> JSONResponse:
         return JSONResponse(_graph_edge_json(e), status_code=201)
 
 
+def _owner_breaks_loop(s: Session, e: GraphEdge) -> bool:
+    """Whether a signed-in instance owner may delete this edge WITHOUT seeing its ends: it is a
+    `contains` edge that is itself part of a loop.
+
+    The visibility rule fails closed on a loop, so with RBAC on and no implicit project role
+    nobody sees those nodes, and nobody could remove the edge that hides them. Everything else
+    an owner cannot see stays a 404, and so does this for everyone who is not an owner. The
+    response is the id the caller sent, so no node is named.
+    """
+    principal = auth.current_principal.get()
+    if principal is None or principal.is_service or not principal.is_owner:
+        return False
+    # The edge is there, so "would it close a loop" asks whether it is part of one.
+    return e.edge_type == "contains" and contains_would_loop(s, e.src, e.dst)
+
+
 @router.delete("/api/edge/{edge_id}")
 def delete_edge(edge_id: int, request: Request, body: EdgeDelete = EdgeDelete()) -> JSONResponse:
     from attention import recompute_derived
@@ -111,17 +134,22 @@ def delete_edge(edge_id: int, request: Request, body: EdgeDelete = EdgeDelete())
         # enumerate in the whole API. An edge with an endpoint the caller
         # cannot see is reported exactly as a nonexistent one — otherwise
         # counting upwards from 1 maps the shape of every hidden subtree.
+        breaks_loop = False
         if e is not None:
             _vis = _visible_node_ids(s)
             if _vis is not None and (e.src not in _vis or e.dst not in _vis):
-                e = None
+                breaks_loop = _owner_breaks_loop(s, e)
+                if not breaks_loop:
+                    e = None
         if e is None:
             return JSONResponse({"error": f"unknown edge {edge_id}"}, status_code=404)
         # ADR 0041 §2 (RBAC on only): maintainer on BOTH ends' projects, so a
-        # cross-project edge needs it in each.
-        refused = _require_project_role(s, [e.src, e.dst], rbac.MAINTAINER)
-        if refused is not None:
-            return refused
+        # cross-project edge needs it in each. An edge of a loop has no project
+        # to hold a role on.
+        if not breaks_loop:
+            refused = _require_project_role(s, [e.src, e.dst], rbac.MAINTAINER)
+            if refused is not None:
+                return refused
         # TASK-1045 — BEFORE the delete: an edge id is meaningless afterwards,
         # so `src`/`dst`/`edge_type` are copied into `detail` while they can
         # still be read. This is the one action where `entity_id` alone tells a

@@ -35,7 +35,7 @@ annotations` (FastMCP reads the real signature), registration via
 
 from typing import Optional
 
-from .client import client
+from .client import client, path_segment
 from .envelope import envelope
 
 PROCEDURE = {"node_id": "skill-signoff", "path": "docs/nodes/skill-signoff/procedure.md"}
@@ -56,7 +56,8 @@ def register(mcp) -> None:
 
     @mcp.prompt(name="signoff", description="Sign off: record this conversation's work in Atlas")
     def signoff() -> str:
-        doc = client.get(f"/api/node/{PROCEDURE['node_id']}/doc", params={"path": PROCEDURE["path"]})
+        doc = client.get(f"/api/node/{path_segment(PROCEDURE['node_id'])}/doc",
+                         params={"path": PROCEDURE["path"]})
         return ("Run the sign-off for this conversation now, following this procedure exactly. "
                 "Start with step 1 unless I have already said to sign off." + "\n\n"
                 + (doc or {}).get("content", ""))
