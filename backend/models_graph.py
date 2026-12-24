@@ -1535,6 +1535,37 @@ class Edge(Base):
     )
 
 
+#: Transaction-level advisory lock taken by every write that adds a `contains` edge between
+#: nodes that already exist: 'ATLC'. Must differ from `main.BOOT_LOCK_KEY` and
+#: `retrieval.reconciler.LOCK_KEY`.
+CONTAINS_LOCK_KEY = 0x41544C43
+
+
+def contains_would_loop(s: Session, parent_id: str, child_id: str) -> bool:
+    """Whether a new `contains` edge `parent_id` -> `child_id` would make a node its own
+    ancestor: they are the same node, or `child_id` already sits above `parent_id`.
+
+    THE ONE CHECK every writer of `contains` uses. Call it BEFORE adding the edge and before
+    any other write of the request: it takes `CONTAINS_LOCK_KEY` until the transaction ends, so
+    of two requests that would close a loop together, the second one waits and then sees the
+    first one's edge (READ COMMITTED: the query below takes a fresh snapshot).
+
+    A node created in the same transaction has nothing below it, so an edge INTO it needs no
+    check (`routers/workitems.create_workitem`). UNION, not UNION ALL: a loop already in the
+    data ends the recursion instead of running forever.
+    """
+    if parent_id == child_id:
+        return True
+    s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CONTAINS_LOCK_KEY})
+    return s.execute(text(
+        "WITH RECURSIVE above(id) AS ("
+        "  SELECT CAST(:parent AS varchar)"
+        "  UNION"
+        "  SELECT e.src FROM edge e JOIN above a ON e.dst = a.id WHERE e.edge_type = 'contains'"
+        ") SELECT 1 FROM above WHERE id = :child"
+    ), {"parent": parent_id, "child": child_id}).first() is not None
+
+
 # --------------------------------------------------------------------------- #
 # status_override / base_status / the three-way merge — DELETED (TASK-1056,
 # STORY-atlas-retire-status-roundtrip). The table existed for exactly one

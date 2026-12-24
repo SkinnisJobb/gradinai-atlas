@@ -54,12 +54,13 @@ An edge goes from one node (`src`) to another (`dst`) and has a type. The types 
 Edge types also have a registry, `edge_type`, which you can read at `GET /api/vocabulary`. Each
 entry lists the family pairs that type connects, and has a status of `active` or `dead`.
 `/api/health` reports drift: a type in use that the registry does not declare, a pair the
-registry does not list, or a `dead` type that has gained rows. One retired type, `serves`, is
+registry does not list, a `dead` type that has gained rows, or a `contains` loop. One retired type, `serves`, is
 declared `dead` on purpose. It meant the same as `works_on`, and a workitem bound by both edges
 would be counted twice in every roll-up.
 
 A node can have more than one `contains` parent. Atlas allows that, and every roll-up below is
-written so that a shared child is counted only once.
+written so that a shared child is counted only once. A node cannot contain itself, directly or
+through other nodes: a write that would close such a loop is refused with `409`.
 
 **Roots** are not configured. A root is any node with no incoming `contains` edge, so the list of
 roots is computed from the graph, not set anywhere.

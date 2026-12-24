@@ -759,6 +759,20 @@ def _refuse_second_binding(s: Session, node_id: str) -> JSONResponse | None:
     )
 
 
+def _refuse_contains_loop(s: Session, parent_id: str, child_id: str) -> JSONResponse | None:
+    """409 if a new `contains` edge `parent_id` -> `child_id` would close a loop, else None.
+    The rule and its lock are `models_graph.contains_would_loop`. The answer names only the two
+    ids the caller sent: what lies between them may include nodes they cannot see."""
+    if not models_graph.contains_would_loop(s, parent_id, child_id):
+        return None
+    return JSONResponse(
+        {"error": "contains_cycle",
+         "detail": f"{parent_id!r} cannot contain {child_id!r}: `contains` means 'is part of', "
+                   "and a node cannot be part of itself, directly or through other nodes"},
+        status_code=409,
+    )
+
+
 class EdgeDelete(BaseModel):
     csrf_token: str | None = None
 
