@@ -1,8 +1,14 @@
 # Atlas
 
-Atlas is a shared map of a body of work, for the people and the AI agents doing it. It keeps one graph
-of everything being built (projects, systems, decisions and the epics, stories and tasks that change
-them) and shows it as a board in the browser.
+**A plan your agents work from. Context they can ask for. Access they cannot exceed.**
+
+Atlas is a self-hosted plan that a team and its AI agents share over
+[MCP](https://modelcontextprotocol.io): people see it on a board, agents read and write the same plan.
+
+![The Atlas board: a graph of the systems on the left, and the work on the selected part in columns by status on the right](frontend/landing-v2/img/shots/board-whole.png)
+
+It keeps one graph of everything being built (projects, systems, decisions and the epics, stories
+and tasks that change them) and shows it as a board in the browser.
 
 - **One graph in PostgreSQL.** Nodes, edges, documents, intents and comments are rows, behind a
   FastAPI API. There is no file backlog: the database is the record.

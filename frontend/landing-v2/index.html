@@ -19,10 +19,23 @@
        * served byte for byte (FileResponse), never templated.
 
      The product name: "Atlas" in prose, always as that one word, never punned on, so a rename is
-     a find-and-replace of the word. {{PACKAGE_NAME}} and {{GITHUB_URL}} are placeholders until
-     the name and the public repository exist. -->
+     a find-and-replace of the word.
+
+     Two kinds of address leave this origin, and the browser fetches neither by itself: links to
+     the source repository, followed only on a click, and the link-preview picture (og:image),
+     read only by a service that draws a preview. It must be absolute, and this file is the same
+     on every install, so it names the repository's copy and never an install's own host. -->
 <title>Atlas: a plan your agents work from</title>
 <meta name="description" content="Atlas is where a team and its AI agents plan and track the work together. People see the plan on the board; agents read and write the same plan through Atlas's MCP server, ask it for the context a task needs, and reach only their person's access plus any grants of their own. Self-hosted.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Atlas">
+<meta property="og:title" content="Atlas: a plan your agents work from">
+<meta property="og:description" content="A self-hosted plan that your team and your AI agents share over MCP. Context they can ask for. Access they cannot exceed.">
+<meta property="og:image" content="https://github.com/SkinnisJobb/gradinai-atlas/raw/master/frontend/landing-v2/img/shots/board-whole.png">
+<meta property="og:image:width" content="3520">
+<meta property="og:image:height" content="2200">
+<meta property="og:image:alt" content="The Atlas board: a graph of the systems on the left, and the work on the selected part in columns by status on the right.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="same-origin">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.ico">
@@ -66,7 +79,7 @@
       <ul class="actions">
         <li><a class="button primary" href="#getting-started">Install it</a></li>
         <li><a class="button" href="/docs/">Read the handbook</a></li>
-        <li><a class="button" href="#open-source">Source on GitHub</a></li>
+        <li><a class="button" href="https://github.com/SkinnisJobb/gradinai-atlas">Source on GitHub</a></li>
         <li><a class="button quiet" href="/auth/login">Log in</a></li>
       </ul>
       <aside class="explain" aria-label="What is MCP?">
@@ -807,8 +820,8 @@
       <p>INSTALL.md has nine sections: the prerequisites, then the required steps (configure, secrets,
         start, first owner, connect Claude Code) and three optional ones (gateway, semantic retrieval,
         single sign-on). Scheduled backups are set up after install, in the operations guide.</p>
-      <p>Full guide: <strong>INSTALL.md</strong> in the repository · Everything after install:
-        <a href="/docs/">the handbook at <code>/docs</code></a> · Every setting: <strong>CONFIG.md</strong>.</p>
+      <p>Full guide: <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/INSTALL.md">INSTALL.md in the repository</a> · Everything after install:
+        <a href="/docs/">the handbook at <code>/docs</code></a> · Every setting: <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/CONFIG.md">CONFIG.md</a>.</p>
     </div>
     <figure class="visual diagram">
       <img src="/site/img/diagrams/getting-started.svg" width="400" height="712" loading="lazy" decoding="async"
@@ -824,12 +837,10 @@
     <h2 id="oss-title">Open source</h2>
     <ul class="points">
       <li><strong>Licence:</strong> Apache-2.0.</li>
-      <li><strong>Package name:</strong> <code>{{PACKAGE_NAME}}</code> (placeholder until the rename
-        question is settled).</li>
-      <li><strong>Source:</strong> <code>{{GITHUB_URL}}</code> (placeholder; the public repository does
-        not exist yet).</li>
-      <li><strong>Contributions</strong> are welcome under the Developer Certificate of Origin (sign your
-        commits with <code>git commit -s</code>).</li>
+      <li><strong>Source:</strong> <a href="https://github.com/SkinnisJobb/gradinai-atlas">the repository on GitHub</a>. Atlas is in alpha: expect
+        configuration and APIs to change between releases.</li>
+      <li><strong>Contributions</strong> are welcome from anyone, under the same licence:
+        <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a> has the terms.</li>
       <li><strong>Third-party code</strong> is vendored, unmodified and listed with its own licence in
         <code>NOTICE</code>: D3 (ISC), marked and Mermaid (MIT).</li>
     </ul>
@@ -880,6 +891,7 @@
     <nav aria-label="Footer">
       <a href="#getting-started">Install</a>
       <a href="/docs/">Handbook</a>
+      <a href="https://github.com/SkinnisJobb/gradinai-atlas">GitHub</a>
       <a href="/auth/privacy">Privacy</a>
       <a href="/auth/login">Log in</a>
     </nav>
