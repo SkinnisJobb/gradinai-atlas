@@ -31,6 +31,7 @@ from deps import (
     LABEL_MAX_CHARS,
     LABELS_MAX,
     _status_payload,
+    _node_id_taken,
     record_graph_event,
     EDGE_FAMILY_RULES,
     _check_family,
@@ -1035,11 +1036,9 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
                     status_code=400,
                 )
             node_id = body.id
-            if s.get(GraphNode, node_id) is not None:
-                return JSONResponse(
-                    {"error": "node_exists", "detail": f"node {node_id!r} already exists"},
-                    status_code=409,
-                )
+            taken = _node_id_taken(s, node_id)
+            if taken is not None:
+                return taken
 
         # ACCESS FILTER (STORY-atlas-access-admin). Every id this route accepts
         # from the caller — parent, binding, depends_on — is resolved through
