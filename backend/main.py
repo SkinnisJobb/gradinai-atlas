@@ -168,7 +168,8 @@ def startup() -> None:
                     # ATLAS_SEED (STORY-oss-07): `homelab`, the default, is exactly the branch
                     # below as it always was; `demo` seeds after the registries; `none` seeds no data;
                     # `self` (TASK-1461) seeds Atlas's own world model, also after the registries.
-                    seed_profile = settings.load().seed
+                    cfg = settings.load()
+                    seed_profile = cfg.seed
                     if seed_profile == "homelab" and (reseed or not s.scalar(select(Component).limit(1))):
                         from seed import seed_all
                         seed_all(s)
@@ -201,6 +202,9 @@ def startup() -> None:
                     with session() as s:
                         print(f"[atlas] config: board values {models_config.apply_at_boot(s)}")
                 _seed_task_id_sequence()  # TASK-1047, see its docstring
+                if cfg.privacy_contact_is_placeholder and seed_profile != "demo":
+                    print(f"[atlas] privacy page: the contact is still a placeholder; set "
+                          f"{settings.PRIVACY_CONTACT_ENV} to a mailbox someone reads")
                 if _RETRIEVAL_ON:
                     # ADR 0044: the opt-in add-on's own tables and loop, after the core schema.
                     # `boot` never raises; a broken add-on reports `unavailable`, never stops Atlas.

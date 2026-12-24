@@ -238,6 +238,11 @@ def read_secret(
 #   * `ATLAS_PRIVACY_HOSTING`: overrides the privacy page's "Where it lives"
 #     paragraph, plain text (auth escapes it). The default describes the original
 #     install's hosting, so every other install must describe its own.
+#   * `ATLAS_PRIVACY_CONTROLLER`: overrides who the privacy page says holds the
+#     data, plain text (auth escapes it).
+#   * `ATLAS_PRIVACY_COMPANY_NOTE`: a sentence after the controller line, plain
+#     text (auth escapes it). Unset, the distribution's own note applies (none in
+#     the neutral copy).
 #   * `ATLAS_PRODUCT_NAME`: the product's display name. Not rendered anywhere
 #     yet; carried so the carve-out has one place to change it.
 #   * `ATLAS_INTERNAL_HOSTS`: comma-separated hosts (e.g. `atlas-api`, the
@@ -264,6 +269,8 @@ BEARER_HOSTS_ENV = "ATLAS_BEARER_HOSTS"
 INTERNAL_HOSTS_ENV = "ATLAS_INTERNAL_HOSTS"
 PRIVACY_CONTACT_ENV = "ATLAS_PRIVACY_CONTACT"
 PRIVACY_HOSTING_ENV = "ATLAS_PRIVACY_HOSTING"
+PRIVACY_CONTROLLER_ENV = "ATLAS_PRIVACY_CONTROLLER"
+PRIVACY_COMPANY_NOTE_ENV = "ATLAS_PRIVACY_COMPANY_NOTE"
 PRODUCT_NAME_ENV = "ATLAS_PRODUCT_NAME"
 DB_URL_ENV = "ATLAS_DB_URL"
 SEED_ENV = "ATLAS_SEED"
@@ -292,6 +299,8 @@ DEFAULT_PRIVACY_CONTACT = distribution.DEFAULT_PRIVACY_CONTACT
 #: The privacy page's "Where it lives" paragraph, plain text. Today's install's
 #: hosting (TASK-1459); an install hosted anywhere else sets ATLAS_PRIVACY_HOSTING.
 DEFAULT_PRIVACY_HOSTING = distribution.DEFAULT_PRIVACY_HOSTING
+#: The privacy page's controller line, plain text.
+DEFAULT_PRIVACY_CONTROLLER = distribution.DEFAULT_PRIVACY_CONTROLLER
 DEFAULT_PRODUCT_NAME = "Atlas"
 
 
@@ -363,6 +372,17 @@ class Settings:
     legacy_v0: bool = DEFAULT_LEGACY_V0
     #: ATLAS_ACCEPTANCE_AGENT_WRITE: one of ACCEPTANCE_AGENT_WRITE_MODES; unset = "off".
     acceptance_agent_write: str = DEFAULT_ACCEPTANCE_AGENT_WRITE
+    #: Who the privacy page says holds the data, plain text.
+    privacy_controller: str = DEFAULT_PRIVACY_CONTROLLER
+    #: ATLAS_PRIVACY_COMPANY_NOTE, plain text; "" when unset (the distribution's note applies).
+    privacy_company_note: str = ""
+
+    @property
+    def privacy_contact_is_placeholder(self) -> bool:
+        """Is the privacy mailbox on a domain reserved for documentation (RFC 2606)?"""
+        domain = "." + self.privacy_contact.rpartition("@")[2].lower()
+        return domain.endswith((".example.com", ".example.org", ".example.net",
+                                ".example", ".test", ".invalid"))
 
     def is_internal_host(self, host: str) -> bool:
         """Is `host`, a Host header value, one of ATLAS_INTERNAL_HOSTS?"""
@@ -468,7 +488,38 @@ def load(environ: Optional[Mapping[str, str]] = None) -> Settings:
         seed=seed,
         legacy_v0=legacy_v0,
         acceptance_agent_write=acceptance_agent_write,
+        privacy_controller=env.get(PRIVACY_CONTROLLER_ENV, "").strip() or DEFAULT_PRIVACY_CONTROLLER,
+        privacy_company_note=env.get(PRIVACY_COMPANY_NOTE_ENV, "").strip(),
     )
+
+
+# --------------------------------------------------------------------------- #
+# The install's own words in the password check
+# --------------------------------------------------------------------------- #
+#
+# ADDITIVE, OPT-IN. A new password may not contain `distribution.PASSWORD_CONTEXT_WORDS` (the
+# product's name). `ATLAS_PASSWORD_CONTEXT_WORDS` ADDS the install's own, comma-separated, such as
+# the organisation's name; it never removes a built-in word. Its own loader, not a field of
+# `Settings`, because `passwords.py` reads it and must not depend on the rest of the configuration.
+
+PASSWORD_CONTEXT_WORDS_ENV = "ATLAS_PASSWORD_CONTEXT_WORDS"
+#: The shortest word accepted: the length from which `passwords` compares a username too. A
+#: shorter one would refuse most passwords.
+PASSWORD_CONTEXT_WORD_MIN = 3
+
+
+def load_password_context_words(environ: Optional[Mapping[str, str]] = None) -> tuple:
+    """The built-in words, then the install's own; unset or blank means only the built-in ones.
+    A word shorter than PASSWORD_CONTEXT_WORD_MIN raises `SettingsError` naming the variable."""
+    env = os.environ if environ is None else environ
+    extra = [w.strip() for w in env.get(PASSWORD_CONTEXT_WORDS_ENV, "").split(",") if w.strip()]
+    for word in extra:
+        if len(word) < PASSWORD_CONTEXT_WORD_MIN:
+            raise SettingsError(
+                "%s entry %r is shorter than %d characters and would refuse most passwords."
+                % (PASSWORD_CONTEXT_WORDS_ENV, word, PASSWORD_CONTEXT_WORD_MIN),
+                variable=PASSWORD_CONTEXT_WORDS_ENV)
+    return tuple(dict.fromkeys((*distribution.PASSWORD_CONTEXT_WORDS, *extra)))
 
 
 # --------------------------------------------------------------------------- #
