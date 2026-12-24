@@ -339,20 +339,14 @@ def put_adr(adr_id: str, body: AdrWrite, request: Request) -> JSONResponse:
                             f"{body.project!r} has no ADRs yet; name the prefix its ids take")
             # Read AFTER the lock: every write in this project that committed before is seen.
             seq, adr_id = adr_alloc.allocate(s, body.project, prefix)
-        other = s.scalar(select(AdrRecord.project_node_id).where(
-            AdrRecord.prefix == prefix, AdrRecord.project_node_id != body.project).limit(1))
-        if other is not None:
-            return _bad("prefix" if creating else "adr_id", "prefix_taken",
-                        f"prefix {prefix!r} already belongs to another project")
         if own is not None and own != prefix:
             return _bad("adr_id", "prefix_mismatch",
                         f"{body.project!r} already numbers its ADRs with prefix {own!r}")
 
         if not creating:
-            row = s.scalar(select(AdrRecord).where(AdrRecord.adr_id == adr_id))
-            if row is not None and row.project_node_id != body.project:
-                return _bad("project", "project_mismatch",
-                            f"{adr_id} belongs to {row.project_node_id!r}; an ADR does not move")
+            # This project's row only: an id held by another project is `prefix_taken` below.
+            row = s.scalar(select(AdrRecord).where(AdrRecord.adr_id == adr_id,
+                                                   AdrRecord.project_node_id == body.project))
             if row is not None and row.source == ADR_SOURCE_ATLAS and not atlas:
                 return _bad("adr_id", "held_by_atlas",
                             f"{adr_id} is recorded in Atlas, not synced from git; a git write "
@@ -381,6 +375,14 @@ def put_adr(adr_id: str, body: AdrWrite, request: Request) -> JSONResponse:
             if holder is not None:
                 return _bad("legacy_number", "legacy_number_taken",
                             f"{legacy_label(body.legacy_number)} is already {holder} in this project")
+        # Last of the refusals, because the project that holds the prefix may be one the caller
+        # cannot see: a write refused for another reason is answered the same either way. A
+        # prefix is install-wide, so a write that is otherwise good has to be told.
+        other = s.scalar(select(AdrRecord.project_node_id).where(
+            AdrRecord.prefix == prefix, AdrRecord.project_node_id != body.project).limit(1))
+        if other is not None:
+            return _bad("prefix" if creating else "adr_id", "prefix_taken",
+                        f"prefix {prefix!r} already belongs to another project")
 
         now = datetime.now(timezone.utc)
         if atlas and when is None:

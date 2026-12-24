@@ -43,6 +43,10 @@ ADR and that ADR's status, who answered and when, the next unanswered question (
 to ask in full (`ask`), `answered` and `total`, `complete`, and the ADRs still awaiting acceptance.
 The guide can be stopped and resumed at any time, by any client.
 
+With `ATLAS_RBAC=projects`, an owner who has no access to the project a topic was recorded in sees
+that the topic is answered and nothing more, and cannot change its answer
+(`409 topic_recorded_elsewhere`).
+
 ## What it asks
 
 The shipped question set is version `1`, in `backend/data/setup_guide/questions.v1.json`. Every
