@@ -48,7 +48,7 @@ from sqlalchemy.orm import Session
 import baseload_data
 import system_handbook
 from models_auth import VISIBILITY_SHARED, NodeVisibility
-from models_graph import Edge, Node, NodeDoc, NodeIntent, NodeType
+from models_graph import Edge, Node, NodeDoc, NodeIntent, NodeType, contains_would_loop
 
 #: The handbook set (unchanged names: other modules and checks read them).
 NODES = system_handbook.NODES
@@ -143,6 +143,10 @@ def seed(s: Session) -> list[str]:
         # those nodes and none of the `requires` edges between them, e.g. atlas-mcp -> atlas-api).
         if (src in add or dst in add or (src in handbook and dst in handbook)) \
                 and src in ours and dst in ours and (src, edge_type, dst) not in existing:
+            # An install may have rearranged these nodes since; its arrangement stands.
+            if edge_type == "contains" and contains_would_loop(s, src, dst):
+                print(f"[atlas] seed: skipped {src} contains {dst}: it would close a loop")
+                continue
             s.add(Edge(src=src, dst=dst, edge_type=edge_type, origin="atlas"))
     position: dict[str, int] = {}
     for it in baseload_data.INTENTS:
