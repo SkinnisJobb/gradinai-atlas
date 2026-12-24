@@ -66,8 +66,8 @@
 .wbot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
 
 .nchip { display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 26px); min-width: 0; border: 1px solid var(--line-strong); background: var(--panel-2);
-  color: var(--ink-soft); font: inherit; font-size: calc(11px * var(--ui-scale)); border-radius: 999px; padding: 1px 8px 1px 6px; cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  color: var(--ink-soft); font: inherit; font-size: calc(11px * var(--ui-scale)); border-radius: 10px; padding: 1px 8px 1px 6px; cursor: pointer;
+  text-align: left; overflow-wrap: anywhere; } /* wraps, never cut: the end may be what tells it from another */
 .nchip:hover { border-color: var(--accent); color: var(--accent); }
 .nchip:disabled { cursor: default; opacity: .6; }
 .nchip i { width: 7px; height: 7px; border-radius: 50%; flex: none; }

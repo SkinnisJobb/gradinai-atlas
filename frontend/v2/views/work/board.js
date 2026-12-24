@@ -16,7 +16,7 @@
 // - Hovering a node in the graph outlines the cards in that node's scope.
 
 import { scopeItems, boardColumn, boundNode, epicOf, storyOf, worldDesc, containsParents, cmpNodes, workCounts } from "../../core/graph-model.js";
-import { shortLabel } from "../../core/shortlabel.js";
+import { uniqueShorts } from "../../core/shortlabel.js";
 import { prefs } from "../../core/prefs.js";
 import { el, button, iconSvg, statusPill, avatar, attColor, priorityTag, labelChips } from "../../ui/dom.js";
 import { setStatus, STATUS_CHOICES } from "../../core/api.js";
@@ -65,14 +65,25 @@ export function mountBoard(pane, store, ix) {
     ? new ResizeObserver((entries) => { for (const e of entries) pane.style.setProperty("--bh", /** @type {HTMLElement} */ (e.target).offsetHeight + "px"); })
     : null;
 
+  /** @type {Map<string, string>|null} */ let chipNames = null;
+  /** What a chip calls a node: unique among every node work is bound to, so a filter never renames a chip. @param {string} nodeId */
+  function chipName(nodeId) {
+    if (!chipNames) {
+      const bound = new Set([...ix.byId.values()].filter((n) => n.isWork).map((n) => boundNode(ix, n.id)));
+      chipNames = uniqueShorts([...bound].flatMap((id) => (id && ix.byId.has(id) ? [{ ...byId(id), parent: containsParents(ix, id)[0] || null }] : [])));
+    }
+    return chipNames.get(nodeId) || byId(nodeId).name;
+  }
+
   /** A chip naming the world node a card belongs to; clicking it selects that node. @param {string|null} nodeId */
   function nodeChip(nodeId) {
     const b = /** @type {HTMLButtonElement} */ (el("button", "nchip")); b.type = "button";
     if (!nodeId || !ix.byId.has(nodeId)) { b.textContent = "unbound"; b.disabled = true; return b; }
     const n = byId(nodeId), dot = el("i");
     dot.style.background = attColor(n.attention);
-    b.append(dot, shortLabel(n, containsParents(ix, nodeId)[0] || null));
+    b.append(dot, chipName(nodeId));
     b.title = `${n.name} (${n.type}): show in the graph`;
+    b.setAttribute("aria-label", b.title);
     b.addEventListener("click", (e) => { e.stopPropagation(); store.set({ selected: nodeId, scope: nodeId }); });
     return b;
   }
@@ -339,6 +350,7 @@ export function mountBoard(pane, store, ix) {
     for (const c of pane.querySelectorAll("[data-id]")) c.classList.toggle("sel", /** @type {HTMLElement} */ (c).dataset.id === sel);
   }
 
+  store.subscribe(["rev"], () => { chipNames = null; });
   store.subscribe(["scope", "me", "focus", "rev"], render);
   store.subscribe(["hover"], lightCards);
   store.subscribe(["selected"], markSelected);

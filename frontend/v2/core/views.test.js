@@ -44,3 +44,19 @@ test("a new view gets the first free default name", () => {
   assert.equal(nextViewName([]), "View 1");
   assert.equal(nextViewName([{ name: "View 1" }, { name: "view 2" }]), "View 3");
 });
+
+test("a view of the roots holds their own step count, and leaves a focus's alone", () => {
+  const v = snapshotView({ ...STATE, focus: null, steps: 4, rootSteps: 0 }, "Roots");
+  assert.equal(v.steps, 0);
+  const p = viewPatch(v, () => true);
+  assert.equal(p.rootSteps, 0);
+  assert.ok(!("steps" in p));
+  assert.ok(viewMatches(v, { ...STATE, focus: null, steps: 1, rootSteps: 0 }));
+  assert.ok(!viewMatches(v, { ...STATE, focus: null, rootSteps: 1 }));
+  assert.ok(!("rootSteps" in viewPatch(snapshotView(STATE, "Infra"), () => true)));
+});
+
+test("a view of the roots saved before they had their own count shows as many levels as it did", () => {
+  const old = readViews([{ name: "Old", focus: null, steps: 3, links: "contains", work: false, hideTypes: [], collapsed: [] }])[0];
+  assert.equal(viewPatch(old, () => true).rootSteps, 3);
+});

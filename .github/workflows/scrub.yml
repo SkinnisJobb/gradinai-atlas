@@ -14,6 +14,9 @@
 # job warns and runs the generic patterns only (RFC 1918 IPv4, *.local hosts,
 # email addresses); it does not fail for that.
 #
+# On a pull request the job also checks the title, the body, the branch name and the names of
+# added files, and lists changed binary files for a person to look at (tools/scrub/outgoing.py).
+#
 # Locally: python tools/scrub/scan.py --denylist ~/.secrets/scrub-denylist.txt
 # (keep that file outside the repo).
 #
@@ -39,6 +42,8 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+    # `edited`: the title and body are checked too, and correcting them has to run the check again.
+    types: [opened, synchronize, reopened, edited]
   # THE MERGE QUEUE (2026-11-10): this workflow reports a check the master-gate ruleset
   # requires, so it also runs on the queue's commit; without it the queue waits for ever.
   merge_group:
@@ -91,6 +96,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2      # HEAD^1 is the base branch: the changed files are the difference
 
       - uses: actions/setup-python@v7
         with:
@@ -101,7 +108,9 @@ jobs:
         # job-level SCRUB_MODE would otherwise override.
         env:
           SCRUB_MODE: report
-        run: python tools/scrub/test_scan.py
+        run: |
+          python tools/scrub/test_scan.py
+          python tools/scrub/test_outgoing.py
 
       - name: materialise denylist from secret
         id: denylist
@@ -160,6 +169,15 @@ jobs:
           # Mask the owner's own github.com link (owner decision 2026-11-03).
           python tools/scrub/scan.py --mask-github-owner "$GITHUB_REPOSITORY_OWNER" --mode "$SCRUB_MODE" "${args[@]}" \
             --json scrub-report/scrub-enforced.json
+
+      # Title, body and branch name are the author's text. outgoing.py reads them from the event
+      # file; they are never expanded into this script. It also lists the new and changed files
+      # that cannot be scanned (images, other binaries) in the run summary, without failing.
+      - name: scan (pull request text, added file names; list files that need a human look)
+        if: ${{ !cancelled() }}
+        env:
+          SCRUB_DENYLIST_FILE: ${{ steps.denylist.outputs.file }}
+        run: python tools/scrub/outgoing.py pull-request --mask-github-owner "$GITHUB_REPOSITORY_OWNER"
 
       # The self seed's own check (TASK-1461): the scan's patterns plus home-directory and secrets
       # paths, and the profile's shape (no dangling edge or intent). Standard library only.

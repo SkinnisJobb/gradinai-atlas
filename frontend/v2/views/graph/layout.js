@@ -20,6 +20,9 @@ export const GAP = 150, SPACING = 46, MAX_STEPS = 10;
 export const PATH_COL = 210, PATH_ROW = 130;
 export const radiusOf = (/** @type {number} */ depth) => (depth === 0 ? 20 : depth === 1 ? 14 : 10);
 
+/** The opening view's cell: the room a node, its name and its count take on screen, and the most it is enlarged. */
+export const CELL_W = 170, CELL_W_MAX = 260, CELL_H = 100, CELL_K_MAX = 1.3;
+
 /** @param {number} a @param {number} r */
 export const polar = (a, r) => ({ x: r * Math.sin(a), y: -r * Math.cos(a) });
 
@@ -74,6 +77,29 @@ export function radialTree(ix, seen, focus, deps, west = null) {
     all.push({ id, depth: v.depth, parent: v.parent, via: v.via, a, r, x: p.x, y: p.y, rr: radiusOf(v.depth), ...(v.up ? { up: true } : {}) });
   }
   return { all, radii };
+}
+
+/**
+ * The opening view: nodes with nothing drawn between them, in rows, in the order given.
+ * As many columns as leave each node the most room in a `w`×`h` pane; a wide pane
+ * spreads them so longer names fit. A last row that is not full is centred.
+ * @param {string[]} ids @param {number} w @param {number} h
+ * @returns {{all: Placed[], cols: number, k: number}}  `k`: the zoom that shows them all
+ */
+export function gridLayout(ids, w, h) {
+  let cols = 1, best = 0;
+  for (let c = 1; c <= ids.length; c++) {
+    const room = Math.min(w / c / CELL_W, h / Math.ceil(ids.length / c) / CELL_H);
+    if (room > best) { best = room; cols = c; }
+  }
+  const rows = Math.ceil(ids.length / cols) || 1;
+  const kh = Math.min(CELL_K_MAX, h / rows / CELL_H) || 1;
+  const cw = Math.max(CELL_W, Math.min(CELL_W_MAX, w / cols / kh));
+  const all = ids.map((id, i) => {
+    const row = Math.floor(i / cols), inRow = row === rows - 1 ? ids.length - row * cols : cols;
+    return { id, depth: 1, parent: null, via: null, a: 0, r: 0, rr: radiusOf(0), x: (i % cols - (inRow - 1) / 2) * cw, y: (row - (rows - 1) / 2) * CELL_H };
+  });
+  return { all, cols, k: Math.min(kh, w / cols / cw) || 1 };
 }
 
 /**
