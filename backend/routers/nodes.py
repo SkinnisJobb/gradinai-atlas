@@ -29,6 +29,8 @@ from deps import (
     _result_heading_display,
     _visible_node_ids,
     _guard_node_access,
+    _node_id_taken,
+    _delete_node_access,
     _require_project_role,
     _project_root_creator,
     _bind_project_root_creator,
@@ -248,8 +250,9 @@ def _delete_node_dependents(s: Session, node_id: str) -> None:
     the one table here that must stay absent. Its rows are the record that this
     node existed and was deleted; cleaning them up with the node would delete
     exactly the evidence the table is for. It carries no FK to `node` precisely
-    so that it can outlive one — same call, same reason, as
-    `models_auth.NodeVisibility.node_id`.
+    so that it can outlive one. `adr_record` and `acceptance_proposal` rows stay
+    for the same reason, and the id is not used again (`deps._node_id_taken`).
+    Who was given access is not history: `deps._delete_node_access` removes that.
     """
     probes = s.scalars(select(models_graph.Probe).where(models_graph.Probe.node_id == node_id)).all()
     for p in probes:
@@ -291,11 +294,9 @@ def create_node(body: NodeWrite, request: Request) -> JSONResponse:
         return refused
 
     with session() as s:
-        if s.get(GraphNode, body.id) is not None:
-            return JSONResponse(
-                {"error": "node_exists", "detail": f"node {body.id!r} already exists"},
-                status_code=409,
-            )
+        taken = _node_id_taken(s, body.id)
+        if taken is not None:
+            return taken
         # ADR 0051 (RBAC on only): this route creates no edge, so the new node is
         # ALWAYS a project root, its own project until a `contains` edge gives it
         # a parent. Its creator's person is bound `owner` below; an unlinked
@@ -542,6 +543,7 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
         gone = {"type": n.type, "name": n.name, "edges_deleted": len(incident)}
 
         _delete_node_dependents(s, node_id)
+        _delete_node_access(s, node_id, request)
         s.delete(n)
         s.flush()
 
