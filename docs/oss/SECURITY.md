@@ -27,8 +27,9 @@ What Atlas defends against:
   per request on the server, by one resolver. A node the caller may not see answers exactly as a
   node that does not exist (404).
 - **A leaked credential.** Tokens are stored only as keyed digests and are narrowed by scope. They
-  expire, can be revoked, and are tied to an accountable person. An agent never exceeds the person
-  it belongs to.
+  expire, can be revoked, and are tied to an accountable person. With project roles on
+  (`ATLAS_RBAC=projects`), an agent never exceeds the person it belongs to. With them off, it sees
+  what that person is granted and what it is granted by name.
 - **Credentials in transit.** Every hop that carries a token over a network is HTTPS with the
   certificate verified.
 - **Secrets at rest in configuration.** Secrets can be delivered as files, and a strict mode refuses

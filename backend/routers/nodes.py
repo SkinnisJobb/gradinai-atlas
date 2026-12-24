@@ -579,7 +579,8 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
 # reinsert, so positions are always dense 0..n-1 in returned order.
 
 
-def _edge_targets(s: Session, node_id: str, edge_types: tuple[str, ...], direction: str) -> list[dict]:
+def _edge_targets(s: Session, node_id: str, edge_types: tuple[str, ...], direction: str,
+                  visible_ids: set[str] | None) -> list[dict]:
     """The OTHER end of every `node_id` edge of the given types, one direction
     at a time. `direction="out"` reads edges where `node_id` is `src` (e.g.
     this workitem's outbound `works_on`/`serves` binding, or what it
@@ -591,11 +592,16 @@ def _edge_targets(s: Session, node_id: str, edge_types: tuple[str, ...], directi
     and the contract is not, so it is written out in full:
       * `contains`          src = parent,         dst = child
       * `depends_on`        src = the dependent,  dst = the dependency
-      * `works_on`/`serves` src = the workitem,   dst = the object"""
+      * `works_on`/`serves` src = the workitem,   dst = the object
+
+    `visible_ids` is the caller's `_visible_node_ids` (None = unrestricted). An
+    end outside it is left out, unmentioned and uncounted, exactly as
+    `node_structure` below does."""
     col_self, col_other = (GraphEdge.src, GraphEdge.dst) if direction == "out" else (GraphEdge.dst, GraphEdge.src)
     rows = s.execute(
         select(GraphEdge.edge_type, col_other).where(col_self == node_id, GraphEdge.edge_type.in_(edge_types))
     ).all()
+    rows = [r for r in rows if visible_ids is None or r[1] in visible_ids]
     other_ids = [r[1] for r in rows]
     others = ({n.id: n for n in s.scalars(select(GraphNode).where(GraphNode.id.in_(other_ids))).all()}
               if other_ids else {})
@@ -633,7 +639,8 @@ def get_node(node_id: str, request: Request, prose: str | None = None,
     ordered `acceptance` list, `parents` (this node's `contains`
     container(s)), `bindings` (its outbound `works_on`/`serves` world link),
     `dependencies` (what it `depends_on`) and `dependants` (what
-    `depends_on` it).
+    `depends_on` it). A linked node the caller may not see is left out of
+    all four.
 
     Prose is UNCONDITIONAL here (`include_prose=True`) — a single-item fetch
     IS the opt-in a listing's `?include_prose=1` stands in for; nobody calls
@@ -684,10 +691,10 @@ def get_node(node_id: str, request: Request, prose: str | None = None,
             _result_heading_display(result_row.heading) if result_row is not None else None
         )
         d["acceptance"] = _acceptance_list(s, node_id)
-        d["parents"] = _edge_targets(s, node_id, ("contains",), "in")
-        d["bindings"] = _edge_targets(s, node_id, ("works_on", "serves"), "out")
-        d["dependencies"] = _edge_targets(s, node_id, ("depends_on",), "out")
-        d["dependants"] = _edge_targets(s, node_id, ("depends_on",), "in")
+        d["parents"] = _edge_targets(s, node_id, ("contains",), "in", visible_ids)
+        d["bindings"] = _edge_targets(s, node_id, ("works_on", "serves"), "out", visible_ids)
+        d["dependencies"] = _edge_targets(s, node_id, ("depends_on",), "out", visible_ids)
+        d["dependants"] = _edge_targets(s, node_id, ("depends_on",), "in", visible_ids)
         if intents != "none":
             got = _intents_for(s, node_id, visible_ids)
             d["intents"] = {"own": got["own"]} if intents == "own" else got

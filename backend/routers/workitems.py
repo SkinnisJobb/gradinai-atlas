@@ -541,10 +541,15 @@ def _edge_snapshot(e: GraphEdge) -> dict:
     return {"id": e.id, "src": e.src, "dst": e.dst, "edge_type": e.edge_type}
 
 
-def _replace_depends_on(s: Session, node_id: str, desired_ids: list[str]) -> tuple[list[GraphEdge], list[dict]]:
+def _replace_depends_on(s: Session, node_id: str, desired_ids: list[str],
+                        visible_ids: set[str] | None) -> tuple[list[GraphEdge], list[dict]]:
     """Diff-sync this node's OUTBOUND `depends_on` edges to exactly
     `desired_ids` (deduped; a set, unlike `acceptance` — order carries no
     meaning here, matching `attention.py`'s own edge-adjacency read).
+
+    An edge to a node outside `visible_ids` (the caller's `_visible_node_ids`,
+    None = unrestricted) is KEPT: every read leaves it out, so a caller sending
+    back the list it was shown did not ask for it to go.
 
     Returns `(added, removed)` — the new `GraphEdge` objects (their ids are
     still None until the caller flushes) and a snapshot per removed row. It
@@ -562,6 +567,8 @@ def _replace_depends_on(s: Session, node_id: str, desired_ids: list[str]) -> tup
         s.add(e)
         added.append(e)
     for dst in set(current) - desired:
+        if visible_ids is not None and dst not in visible_ids:
+            continue
         removed.append(_edge_snapshot(current[dst]))
         s.delete(current[dst])
     return added, removed
@@ -639,7 +646,7 @@ def _depends_on_mirror_problem(attrs: dict | None) -> list[dict]:
     return []
 
 
-def _workitem_payload(s: Session, n: GraphNode) -> dict:
+def _workitem_payload(s: Session, n: GraphNode, visible_ids: set[str] | None) -> dict:
     """The create/PATCH response for the routes below: `_status_payload`
     (node columns + derived status) plus the things it does not project —
     `body`, `result`/`result_heading` (TASK-1064), `acceptance` and the three
@@ -648,7 +655,13 @@ def _workitem_payload(s: Session, n: GraphNode) -> dict:
     landing alongside this one, is where a general projection belongs); this
     route promises ITS OWN response is complete regardless of when that
     lands, by reading the acceptance/result rows and edges directly rather
-    than waiting on it."""
+    than waiting on it.
+
+    `visible_ids` is the caller's `_visible_node_ids` (None = unrestricted): an
+    edge to a node outside it is left out, as `GET /api/node/{id}` leaves it out."""
+    def seen(node_id: str) -> bool:
+        return visible_ids is None or node_id in visible_ids
+
     d = _status_payload(s, n)
     d["body"] = n.body
     result_row = _existing_result_row(s, n.id)
@@ -658,13 +671,13 @@ def _workitem_payload(s: Session, n: GraphNode) -> dict:
     )
     d["acceptance"] = _acceptance_list(s, n.id)
     parent_edge = _existing_parent_edge(s, n.id)
-    d["parent"] = parent_edge.src if parent_edge is not None else None
+    d["parent"] = parent_edge.src if parent_edge is not None and seen(parent_edge.src) else None
     binding_edge = _existing_binding(s, n.id)
-    d["binding"] = binding_edge.dst if binding_edge is not None else None
+    d["binding"] = binding_edge.dst if binding_edge is not None and seen(binding_edge.dst) else None
     dep_rows = s.scalars(
         select(GraphEdge).where(GraphEdge.src == n.id, GraphEdge.edge_type == "depends_on")
     ).all()
-    d["depends_on"] = sorted(e.dst for e in dep_rows)
+    d["depends_on"] = sorted(e.dst for e in dep_rows if seen(e.dst))
     return d
 
 
@@ -1238,7 +1251,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
 
         recompute_derived(s)
         s.refresh(n)
-        return JSONResponse(payload_fields.add_warnings(_workitem_payload(s, n), ignored),
+        return JSONResponse(payload_fields.add_warnings(_workitem_payload(s, n, _wi_visible), ignored),
                             status_code=201)
 
 
@@ -1623,7 +1636,7 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
                 added_edges.append(e)
 
         if dep_provided:
-            dep_added, dep_removed = _replace_depends_on(s, workitem_id, dep_ids)
+            dep_added, dep_removed = _replace_depends_on(s, workitem_id, dep_ids, _wi_visible)
             added_edges.extend(dep_added)
             removed_edges.extend(dep_removed)
 
@@ -1691,7 +1704,7 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
 
         recompute_derived(s)
         s.refresh(n)
-        payload = _workitem_payload(s, n)
+        payload = _workitem_payload(s, n, _wi_visible)
         if was_git:
             payload["detached_from_git"] = True
             payload["note"] = (

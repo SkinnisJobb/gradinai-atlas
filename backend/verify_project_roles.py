@@ -18,6 +18,12 @@ Configuration: `ATLAS_RBAC=projects`, `ATLAS_DEFAULT_PROJECT_VISIBILITY=private`
      read=viewer, write=editor, admin=maintainer, measured on the resolver; an
      instance owner's agent inherits nothing from the owner's ROLE; an unlinked
      agent's own direct binding works.
+  G. A LINKED AGENT NEVER EXCEEDS ITS PERSON. Its own binding, root grant or
+     inner grant adds nothing beyond the person's, for reads, writes and
+     deletes; losing the person's binding, group or grant is the agent's loss on
+     the next request; a lower binding on the agent does not narrow. The agent
+     of an implicit instance owner works where it is bound itself, and stops
+     when that person is demoted or the implicit-owner setting is off.
   D. THE ACCESS API (board criterion 5). An owner session creates a group, adds
      a member and binds the group `editor` on a project, and that member can
      then read and write there; deleting the group takes it away. The 400s name
@@ -66,12 +72,14 @@ os.environ.pop("ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER", None)
 
 import dataclasses  # noqa: E402
 
-from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy import delete, func, select  # noqa: E402
 
 import admin  # noqa: E402
 import app  # noqa: E402
 import rbac  # noqa: E402
-from models_auth import AuthEvent, NodeGrant, ProjectRoleBinding  # noqa: E402
+from models_auth import (  # noqa: E402
+    AuthEvent, AuthGroupMember, AuthUser, NodeGrant, NodeVisibility, ProjectRoleBinding,
+)
 from rbac_testkit import (  # noqa: E402
     agent, bind, check, client, finish, group, mint, mk_edge, mk_node, mk_user, sign_in,
 )
@@ -469,6 +477,104 @@ def section_f() -> None:
         rbac.use(prev)
 
 
+def section_g() -> None:
+    print("\n-- G. a linked agent never exceeds its person --")
+    ann, bot, boss, boss_bot = "u-r-g-ann", "u-r-g-ann-bot", "u-r-g-boss", "u-r-g-boss-bot"
+    mk_user(ann, "r-g-ann")
+    mk_user(bot, "bot-r-g-ann", is_service=True, person=ann)
+    mk_user(boss, "r-g-boss", "owner")
+    mk_user(boss_bot, "bot-r-g-boss", is_service=True, person=boss)
+    with app.session() as s:
+        for nid, t in (("rg", "project"), ("rg-cap", "capability"), ("rg-del", "capability"),
+                       ("rg-inner", "capability"), ("rg-open", "project")):
+            mk_node(s, nid, t)
+        s.flush()
+        for n in ("rg-cap", "rg-del", "rg-inner"):
+            mk_edge(s, "rg", n)
+        s.add(NodeVisibility(node_id="rg-inner", visibility="private"))
+        s.add(NodeVisibility(node_id="rg-open", visibility="shared"))
+        s.commit()
+    c = client(mint(bot, ["read", "write", "admin"], "r-g-ann-admin"))
+
+    def drop(model, *where) -> None:
+        with app.session() as s:
+            s.execute(delete(model).where(*where))
+            s.commit()
+
+    def unbind(pid: str) -> None:
+        drop(ProjectRoleBinding, ProjectRoleBinding.principal_id == pid)
+
+    def grant(node: str, uid: str) -> None:
+        with app.session() as s:
+            s.add(NodeGrant(node_id=node, user_id=uid))
+            s.commit()
+
+    def status(nid: str) -> int:
+        return c.get(f"/api/node/{nid}").status_code
+
+    bind("rg", "user", bot, "maintainer")
+    bind("rg-open", "user", bot, "maintainer")
+    check("bound itself, its person not: 404", status("rg-cap") == 404, str(status("rg-cap")))
+    r = c.patch("/api/node/rg-open", json={"summary": "x"})
+    check("shared project (role viewer): the agent's own binding does not raise it, PATCH 403",
+          forbidden(r, "editor"), f"{r.status_code} {r.text[:120]}")
+    grant("rg", bot)
+    check("a root grant on the agent alone: still 404", status("rg-cap") == 404)
+
+    bind("rg", "user", ann, "editor")
+    r = c.patch("/api/node/rg-cap", json={"summary": "x"})
+    check("its person bound editor: the agent writes", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    r = c.delete("/api/node/rg-del?cascade=1")
+    check("...and is held to editor, whatever its own binding says", forbidden(r, "maintainer"),
+          f"{r.status_code} {r.text[:120]}")
+    grant("rg-inner", bot)
+    check("an inner private subtree granted to the agent alone: 404", status("rg-inner") == 404)
+    grant("rg-inner", ann)
+    check("...granted to its person: 200", status("rg-inner") == 200)
+    bind("rg", "user", bot, "viewer")
+    r = c.patch("/api/node/rg-cap", json={"summary": "y"})
+    check("a lower binding on the agent does not narrow it (its token's scope does)",
+          r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    bind("rg", "user", bot, "maintainer")
+    unbind(ann)
+    check("the person's binding removed: 404 on the agent's next request", status("rg-cap") == 404)
+
+    group("g-r-g", "rg editors", [ann])
+    bind("rg", "group", "g-r-g", "editor")
+    check("the person's GROUP role reaches the agent", status("rg-cap") == 200)
+    drop(AuthGroupMember, AuthGroupMember.user_id == ann)
+    check("...and leaves with the membership", status("rg-cap") == 404)
+    grant("rg", ann)
+    check("the person's root grant reaches the agent", status("rg-cap") == 200)
+    drop(NodeGrant, NodeGrant.user_id == ann)
+    check("...and leaves with the grant", status("rg-cap") == 404)
+
+    c = client(mint(boss_bot, ["read", "write", "admin"], "r-g-boss-admin"))
+    check("an instance owner's agent, unbound: 404 (role is not inherited)", status("rg-cap") == 404)
+    bind("rg", "user", boss_bot, "editor")
+    check("...bound itself: 200, its person holds every project", status("rg-cap") == 200)
+    r = c.delete("/api/node/rg-del?cascade=1")
+    check("...with the role it is bound to, not its person's", forbidden(r, "maintainer"),
+          f"{r.status_code} {r.text[:120]}")
+    grant("rg-inner", boss_bot)
+    check("...and an inner grant of its own counts too", status("rg-inner") == 200)
+    prev = rbac.use(dataclasses.replace(rbac.SETTINGS, instance_admin_implicit_project_owner=False))
+    try:
+        check("implicit owner OFF: the person holds no role on rg, so neither does the agent",
+              status("rg-cap") == 404)
+        bind("rg", "user", boss, "viewer")
+        r = c.patch("/api/node/rg-cap", json={"summary": "z"})
+        check("...bound viewer, the person caps the agent at viewer",
+              status("rg-cap") == 200 and forbidden(r, "editor"), f"{r.status_code} {r.text[:120]}")
+        unbind(boss)
+    finally:
+        rbac.use(prev)
+    with app.session() as s:
+        s.get(AuthUser, boss).role = "member"
+        s.commit()
+    check("the person demoted to member: 404 on the agent's next request", status("rg-cap") == 404)
+
+
 if __name__ == "__main__":
     app.startup()
     check("this process runs with RBAC on", rbac.enabled(), str(rbac.SETTINGS))
@@ -479,4 +585,5 @@ if __name__ == "__main__":
     section_d()
     section_e()
     section_f()
+    section_g()
     finish()

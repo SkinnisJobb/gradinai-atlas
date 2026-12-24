@@ -531,8 +531,8 @@ instance role. An owner's agent therefore sees shared projects and whatever has 
 explicitly, not everything its owner sees. This is deliberate: linking an agent to an owner makes
 the agent less capable, not more.
 
-**What it may do** (RBAC on): `min(scope cap, person's project role)`, decided per project on every
-request.
+**What it may see and do** (RBAC on): `min(scope cap, person's project role)`, decided per project
+on every request.
 
 | Token scope | Caps the agent at |
 |---|---|
@@ -544,6 +544,12 @@ The agent inherits its person's direct and group bindings and grants, and never 
 **No token ever exercises `owner`**, so granting roles is always a human act. An agent with an
 `admin` token deletes only where its person is a maintainer. An agent with no linked person has its
 own direct bindings only, and no group membership.
+
+With RBAC on, a linked agent never exceeds its person. Give access to the person, not to the agent:
+a binding or grant on a linked agent adds nothing, and when the person loses a role the agent loses
+it on the next request. The one place an agent's own binding or grant counts is when its person is
+an instance owner with `ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER` on. The agent does not inherit
+that role, so its own bindings say which private projects it may work in.
 
 **Scopes still gate writes in both modes.** A `read` token cannot write, and access administration
 and deletes always need `admin`.
