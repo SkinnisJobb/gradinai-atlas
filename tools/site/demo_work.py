@@ -14,8 +14,9 @@ Two steps, in this order (.github/workflows/site-shots.yml runs both):
              install smoke's leg 3 makes its people; then Alex's first sign-in and forced
              password change through the real form (tests/bootstrap_users.py).
   work       Alex is bound owner of the seed project `atlas`; then epics, stories and tasks
-             bound to seed nodes, statuses spread over the board's columns, six open tasks
-             assigned to Alex (one in progress), one pending acceptance proposal by
+             bound to seed nodes, statuses spread over the board's columns, seven open tasks
+             assigned to Alex (one in progress), one open decision that alex-claude files for
+             Alex, with a task that waits on it, one pending acceptance proposal by
              alex-claude, a few comments, and history by both (the agent's rows read
              "on behalf of Alex"). The ids it got are written to SMOKE_DIR/demo-ids.json
              for capture.py.
@@ -51,62 +52,111 @@ AGENT = "alex-claude"           # `bot add` label = its username; linked to PERS
 PROJECT = "atlas"               # the self seed's project root
 
 #: Epics and stories carry caller-supplied ids; tasks are minted by the server and are named
-#: here by a local key (T1..). `status` is the final status; every item is created `pending`
+#: here by a local key (T1.., and D1 for the decision, which is minted the same way). `status` is the final status; every item is created `pending`
 #: and moved by the step list below, so the moves are history rows.
 EPICS = [
-    {"id": "EPIC-hybrid-search", "name": "Hybrid search across the map", "binding": "atlas-context",
+    {"id": "EPIC-hybrid-search", "name": "Hybrid search", "binding": "atlas-context",
      "summary": "Keyword and meaning search merged into one ranked answer.", "status": "in_progress"},
-    {"id": "EPIC-signed-history", "name": "Every change signed by a person", "binding": "atlas-work-store",
+    {"id": "EPIC-signed-history", "name": "Every change is signed", "binding": "atlas-work-store",
      "summary": "Each write names who made it, and an agent's write names its person.",
      "status": "in_progress"},
+    {"id": "EPIC-restore", "name": "Backups that restore", "binding": "atlas-postgres",
+     "summary": "Every nightly dump is restored into an empty database before it counts.",
+     "status": "in_progress"},
 ]
+#: Ids are short, so a card on the Board view shows them whole (board-whole).
 STORIES = [
-    {"id": "STORY-ranked-merge", "parent": "EPIC-hybrid-search", "binding": "atlas-retrieval",
+    {"id": "STORY-merge", "parent": "EPIC-hybrid-search", "binding": "atlas-retrieval",
      "name": "Merge keyword and meaning results", "status": "in_progress",
      "summary": "One list, where an item that ranks well in either list rises."},
-    {"id": "STORY-search-fallback", "parent": "EPIC-hybrid-search", "binding": "atlas-context",
+    {"id": "STORY-fallback", "parent": "EPIC-hybrid-search", "binding": "atlas-context",
      "name": "Keep search working when the add-on is off", "status": "pending",
      "summary": "Without the embedding service, search answers with keyword results and says so."},
-    {"id": "STORY-history-behalf", "parent": "EPIC-signed-history", "binding": "atlas-work-store",
+    {"id": "STORY-history", "parent": "EPIC-signed-history", "binding": "atlas-work-store",
      "name": "History names the person behind an agent", "status": "in_progress",
      "summary": "The History tab shows the agent and the person it acts for."},
-    {"id": "STORY-acceptance-review", "parent": "EPIC-signed-history", "binding": "atlas-work-store",
+    {"id": "STORY-review", "parent": "EPIC-signed-history", "binding": "atlas-work-store",
      "name": "Agents propose acceptance, people decide", "status": "pending",
      "summary": "An agent proposes a change to the acceptance criteria; a person approves or rejects it.",
+     "body": "What *done* means is a person's call. An agent may suggest better criteria, with a "
+             "reason, and the item keeps its current list until somebody decides. The suggestion "
+             "waits below, compared line by line.",
      "acceptance": [
          "An agent's change to the acceptance criteria is stored as a proposal, not applied.",
          "The proposal shows the removed and added criteria against the current list.",
          "Only a person signed in on the board can approve or reject it.",
      ]},
+    {"id": "STORY-restore", "parent": "EPIC-restore", "binding": "atlas-backup",
+     "name": "Restore each dump into an empty database", "status": "in_progress",
+     "summary": "A dump that does not restore is reported the same night."},
+]
+#: Questions work waits on. The agent files them; the assignee is then the person it is linked to
+#: (routers/workitems.py create_workitem), and only that person and their agents can read them.
+DECISIONS = [
+    {"key": "D1", "parent": "STORY-fallback", "binding": "atlas-context",
+     "name": "What should search do when the embedder is down?",
+     "body": "Meaning search needs the embedding service. When it does not answer, search has to do "
+             "something else, and the fallback task waits for this choice.",
+     "options": [
+         {"id": "keyword", "label": "Answer with keyword results and say so",
+          "detail": "The response is marked as degraded, so the caller knows."},
+         {"id": "error", "label": "Return an error",
+          "detail": "Clear, but a short outage then stops every search."},
+         {"id": "retry", "label": "Wait and retry",
+          "detail": "Keeps the full ranking, but makes every search slow."},
+     ],
+     "recommendation": {"option": "keyword",
+                        "reason": "Keyword search needs no embedder, so people and agents keep working."}},
 ]
 TASKS = [
-    {"key": "T1", "parent": "STORY-ranked-merge", "binding": "atlas-retrieval", "status": "done",
-     "name": "Weight keyword matches by field", "priority": "medium"},
-    {"key": "T2", "parent": "STORY-ranked-merge", "binding": "atlas-retrieval", "status": "in_progress",
+    {"key": "T1", "parent": "STORY-merge", "binding": "atlas-retrieval", "status": "done",
+     "name": "Weight keyword matches by field"},
+    {"key": "T2", "parent": "STORY-merge", "binding": "atlas-retrieval", "status": "in_progress",
      "name": "Merge both ranked lists into one", "priority": "high", "assignee": PERSON,
      "summary": "Reciprocal rank fusion over the keyword and the meaning list."},
-    {"key": "T3", "parent": "STORY-ranked-merge", "binding": "atlas-context", "status": "pending",
-     "name": "Show which list a result came from", "priority": "medium", "assignee": PERSON},
-    {"key": "T4", "parent": "STORY-search-fallback", "binding": "atlas-context", "status": "blocked",
-     "name": "Fall back to keyword results when the embedder is down", "priority": "high",
-     "assignee": PERSON},
-    {"key": "T5", "parent": "STORY-search-fallback", "binding": "atlas-context", "status": "pending",
-     "name": "Name degraded search in the response", "priority": "medium", "depends_on": ["T4"]},
-    {"key": "T6", "parent": "STORY-history-behalf", "binding": "atlas-work-store", "status": "done",
+    {"key": "T3", "parent": "STORY-merge", "binding": "atlas-context", "status": "pending",
+     "name": "Show where a result came from", "assignee": PERSON},
+    {"key": "T4", "parent": "STORY-fallback", "binding": "atlas-context", "status": "blocked",
+     "name": "Fall back to keyword results", "priority": "high",
+     "assignee": PERSON, "depends_on": ["D1"]},
+    {"key": "T5", "parent": "STORY-fallback", "binding": "atlas-context", "status": "pending",
+     "name": "Name degraded search in the response", "depends_on": ["T4"]},
+    {"key": "T6", "parent": "STORY-history", "binding": "atlas-work-store", "status": "done",
      "name": "Record the responsible person on agent writes", "priority": "high"},
-    {"key": "T7", "parent": "STORY-history-behalf", "binding": "atlas-work-store", "status": "in_progress",
-     "name": "Show \"on behalf of\" in the History tab", "priority": "medium"},
-    {"key": "T8", "parent": "STORY-history-behalf", "binding": "atlas-work-store", "status": "pending",
-     "name": "Page the history list by the server's total", "priority": "low", "assignee": PERSON},
-    {"key": "T9", "parent": "STORY-acceptance-review", "binding": "atlas-work-store", "status": "pending",
-     "name": "Draw the proposal diff in the Overview tab", "priority": "high", "assignee": PERSON},
-    {"key": "T10", "parent": "STORY-acceptance-review", "binding": "atlas-work-store", "status": "pending",
-     "name": "Approve and reject from the node panel", "priority": "medium", "assignee": PERSON},
+    {"key": "T7", "parent": "STORY-history", "binding": "atlas-work-store", "status": "in_progress",
+     "name": "Show \"on behalf of\" in the History tab"},
+    {"key": "T8", "parent": "STORY-history", "binding": "atlas-work-store", "status": "pending",
+     "name": "Load older history on request", "priority": "low", "assignee": PERSON},
+    {"key": "T9", "parent": "STORY-review", "binding": "atlas-work-store", "status": "pending",
+     "name": "Draw the proposal as a diff", "priority": "high", "assignee": PERSON},
+    {"key": "T10", "parent": "STORY-review", "binding": "atlas-work-store", "status": "pending",
+     "name": "Approve or reject in the panel", "assignee": PERSON},
+    {"key": "T11", "parent": "STORY-merge", "binding": "atlas-search", "status": "done",
+     "name": "Index names and summaries", "priority": "high"},
+    {"key": "T12", "parent": "STORY-merge", "binding": "atlas-retrieval", "status": "in_progress",
+     "name": "Tune ranking on fixed queries"},
+    {"key": "T13", "parent": "STORY-fallback", "binding": "atlas-context", "status": "blocked",
+     "name": "Test with the embedder off", "depends_on": ["T4"]},
+    {"key": "T14", "parent": "STORY-history", "binding": "atlas-work-store", "status": "done",
+     "name": "Link each agent to one person", "priority": "high"},
+    {"key": "T15", "parent": "STORY-history", "binding": "atlas-work-store", "status": "in_progress",
+     "name": "Keep the name when a token is replaced"},
+    {"key": "T16", "parent": "STORY-history", "binding": "atlas-work-store", "status": "blocked",
+     "name": "Filter the history by person", "assignee": PERSON,
+     "depends_on": ["T8"]},
+    {"key": "T17", "parent": "STORY-restore", "binding": "atlas-backup", "status": "done",
+     "name": "Dump the database every night", "priority": "high"},
+    {"key": "T18", "parent": "STORY-restore", "binding": "atlas-backup", "status": "in_progress",
+     "name": "Compare row counts after a restore"},
+    {"key": "T19", "parent": "STORY-restore", "binding": "atlas-backup", "status": "pending",
+     "name": "Report a failed restore"},
+    {"key": "T20", "parent": "STORY-restore", "binding": "atlas-backup", "status": "pending",
+     "name": "Remove dumps older than 30 days", "priority": "low"},
 ]
 
 #: The one pending proposal, made by the agent on the story above.
 PROPOSAL = {
-    "on": "STORY-acceptance-review",
+    "on": "STORY-review",
     "acceptance": [
         "An agent's change to the acceptance criteria is stored as a proposal, not applied.",
         "The proposal shows the removed and added criteria against the current list.",
@@ -129,10 +179,20 @@ STEPS = [
     ("agent", "status", "T1", "done"),
     ("agent", "status", "T6", "done"),
     ("agent", "status", "T7", "in_progress"),
-    ("alex", "status", "T4", "blocked"),
-    ("alex", "comment", "T4", "Blocked until the test suite has a stub embedder to switch off."),
-    ("alex", "status", "STORY-ranked-merge", "in_progress"),
-    ("alex", "status", "STORY-history-behalf", "in_progress"),
+    ("agent", "status", "T11", "done"),
+    ("agent", "status", "T14", "done"),
+    ("agent", "status", "T12", "in_progress"),
+    ("agent", "status", "T15", "in_progress"),
+    ("agent", "status", "T4", "blocked"),
+    ("agent", "comment", "T4", "Blocked on a decision: what search should do when the embedder is down."),
+    ("agent", "status", "T13", "blocked"),
+    ("alex", "status", "T16", "blocked"),
+    ("agent", "status", "T17", "done"),
+    ("agent", "status", "T18", "in_progress"),
+    ("alex", "status", "STORY-restore", "in_progress"),
+    ("alex", "status", "EPIC-restore", "in_progress"),
+    ("alex", "status", "STORY-merge", "in_progress"),
+    ("alex", "status", "STORY-history", "in_progress"),
     ("alex", "status", "EPIC-hybrid-search", "in_progress"),
     ("alex", "status", "EPIC-signed-history", "in_progress"),
     ("agent", "propose", PROPOSAL["on"], PROPOSAL),
@@ -142,7 +202,11 @@ STEPS = [
 
 #: Who the screenshots open, by slug (capture.py reads these from demo-ids.json).
 SHOT_TARGETS = {"history-tab": "T2", "proposal-overview": PROPOSAL["on"],
-                "backlog-view": "EPIC-hybrid-search"}
+                "decision-item": "D1", "backlog-view": "EPIC-hybrid-search"}
+
+
+#: The rows My tasks shows before it scrolls (views/dashboard/my-tasks.js VISIBLE_ROWS).
+MY_TASKS_MAX = 7
 
 
 def plan_problems() -> list[str]:
@@ -156,13 +220,18 @@ def plan_problems() -> list[str]:
            for i in [*EPICS, *STORIES, *TASKS] for k in [i.get("key") or i["id"]]
            if final[k] != i["status"]]
     mine = [t for t in TASKS if t.get("assignee") == PERSON and t["status"] not in ("done", "cancelled")]
-    if not 5 <= len(mine) <= 6:
-        bad.append(f"My tasks would hold {len(mine)} rows, not 5-6")
+    if not 5 <= len(mine) <= MY_TASKS_MAX:
+        bad.append(f"My tasks would hold {len(mine)} rows, not 5-{MY_TASKS_MAX}")
     if sum(t["status"] == "in_progress" for t in mine) != 1:
         bad.append("My tasks should hold exactly one row in progress")
     cols = {i["status"] for i in [*STORIES, *TASKS]}
     if not {"pending", "in_progress", "blocked", "done"} <= cols:
         bad.append(f"the board's columns are not all used: {sorted(cols)}")
+    for d in DECISIONS:
+        if d["recommendation"]["option"] not in {o["id"] for o in d["options"]}:
+            bad.append(f"{d['key']}: the recommendation names no option")
+        if not any(d["key"] in t.get("depends_on", []) for t in TASKS):
+            bad.append(f"{d['key']}: no task waits for it")
     if not any(w == "agent" for w, *_ in STEPS) or not any(w == "alex" for w, *_ in STEPS):
         bad.append("history needs rows by both the person and the agent")
     return bad
@@ -179,6 +248,9 @@ def plan_lines() -> list[str]:
     for s in STORIES:
         acc = f" ({len(s.get('acceptance', []))} criteria)" if s.get("acceptance") else ""
         out.append(f"story {s['id']:<26} -> {s['binding']:<17} {s['status']:<12} {s['name']}{acc}")
+    for d in DECISIONS:
+        out.append(f"decision {d['key']} in {d['parent']} by {AGENT}, for {PERSON}: {d['name']} "
+                   f"({len(d['options'])} options, recommends {d['recommendation']['option']!r})")
     for t in TASKS:
         who = t.get("assignee") or "-"
         dep = f" depends on {','.join(t['depends_on'])}" if t.get("depends_on") else ""
@@ -273,11 +345,11 @@ def work(out: Path) -> int:
 
     ids: dict[str, str] = {}
 
-    def create(body: dict, label: str) -> str:
-        r = alex.write("POST", "/api/workitem", body)
+    def create(body: dict, label: str, by=alex) -> str:
+        r = by.write("POST", "/api/workitem", body)
         got = _ok(r, f"create {label}")
         ids[label] = got["id"]
-        print(f"created {body['type']:<5} {got['id']:<26} {body['name']}")
+        print(f"created {body['type']:<8} {got['id']:<26} {body['name']}")
         return got["id"]
 
     for e in EPICS:
@@ -286,7 +358,15 @@ def work(out: Path) -> int:
     for s in STORIES:
         create({"type": "story", "id": s["id"], "name": s["name"], "summary": s["summary"],
                 "parent": s["parent"], "binding": s["binding"], "status": "pending",
-                "acceptance": s.get("acceptance", [])}, s["id"])
+                "acceptance": s.get("acceptance", []), **({"body": s["body"]} if s.get("body") else {})},
+               s["id"])
+    # No assignee is sent: the agent's linked person gets the question.
+    for d in DECISIONS:
+        create({"type": "decision", "name": d["name"], "body": d["body"], "parent": d["parent"],
+                "binding": d["binding"],
+                "attributes": {"options": d["options"], "recommendation": d["recommendation"],
+                               "origin": {"agent": AGENT}, "triggered_by": "agent"}},
+               d["key"], by=agent)
     for t in TASKS:
         body = {"type": "task", "name": t["name"], "parent": t["parent"], "binding": t["binding"],
                 "status": "pending", "priority": t.get("priority")}
@@ -320,8 +400,8 @@ def work(out: Path) -> int:
                         status="pending,analyze,in_progress,blocked"), "my tasks")
     rows = [i for i in mine.get("items", []) if i.get("type") != "decision"]
     print(f"My tasks: {len(rows)} rows")
-    if not 5 <= len(rows) <= 6:
-        raise SystemExit(f"My tasks should hold 5-6 rows, has {len(rows)}")
+    if not 5 <= len(rows) <= MY_TASKS_MAX:
+        raise SystemExit(f"My tasks should hold 5-{MY_TASKS_MAX} rows, has {len(rows)}")
     ev = _ok(alex.get("/api/events", node_id=ids["T2"]), "history")
     kinds = {((e.get("actor") or {}).get("kind")) for e in ev.get("items", [])}
     if not {"session", "token"} <= kinds:
@@ -329,7 +409,13 @@ def work(out: Path) -> int:
     prop = _ok(alex.get(f"/api/workitem/{ids[PROPOSAL['on']]}/acceptance-proposal"), "proposal")
     if not (prop.get("pending") or {}).get("id"):
         raise SystemExit("no pending acceptance proposal")
-    print("checks: My tasks rows, history by both, one pending proposal")
+    for d in DECISIONS:
+        got = _ok(alex.get(f"/api/node/{ids[d['key']]}"), "decision")
+        if (got.get("assignee") or {}).get("username") != PERSON or got.get("status") != "pending":
+            raise SystemExit(f"{ids[d['key']]} should wait for {PERSON}")
+        if len((got.get("attributes") or {}).get("options") or []) != len(d["options"]):
+            raise SystemExit(f"{ids[d['key']]} lost its options")
+    print("checks: My tasks rows, history by both, one pending proposal, one open decision")
 
     out.write_text(json.dumps({"ids": ids, "targets": {k: ids[v] for k, v in SHOT_TARGETS.items()},
                                "person": PERSON, "agent": AGENT}, indent=2) + "\n", encoding="utf-8")

@@ -8,7 +8,7 @@ install, never from a real instance (`docs/site/content.md` section 19). This fo
 |---|---|
 | `demo_work.py` | `accounts`: the demo person `alex` (owner, shown as "Alex") and the agent `alex-claude` linked to Alex, made by `atlas-admin` in the container. `work`: the demo work, written through the API on top of the seed. `--dry-run` prints the plan and checks it, with no stack |
 | `capture.py` | Playwright. Signs in as Alex and captures each slug. `--dry-run` prints every shot's URL, preferences, region and wait conditions, with no browser |
-| `../../.github/workflows/site-shots.yml` | Boots the OSS stack from `deploy/oss/.env.example` with `ATLAS_SEED=self`, runs the two scripts, scrubs, and uploads the shots |
+| `../../.github/workflows/site-shots.yml` | Boots the OSS stack from `deploy/oss/.env.example` with `ATLAS_SEED=self`, runs the two scripts, compresses the PNGs, scrubs, and uploads the shots |
 
 ## Trigger it
 
@@ -36,32 +36,42 @@ included:
 | Slug | Phase | Region | Shows |
 |---|---|---|---|
 | `fresh-seed-graph` | seed, before any work | graph pane | the Atlas system node and its six parts |
-| `backlog-view` | work | work board pane | Backlog view narrowed to the "Hybrid search across the map" epic |
-| `history-tab` | work | node panel, 480 px | History of a task: rows by Alex and by alex-claude "on behalf of Alex" |
-| `proposal-overview` | work | node panel, 480 px | Overview of a story with alex-claude's pending acceptance proposal |
-| `board-whole` | work | whole window | graph with `atlas-backend` selected, Board view with two epic lanes, node panel collapsed to its bar |
-| `my-tasks` | work | dashboard pane, default width | My tasks with six rows, one in progress at the top |
+| `backlog-view` | work | work board pane | Backlog view narrowed to the "Hybrid search" epic |
+| `history-tab` | work | node panel, 520 px | History of a task: rows by Alex and by alex-claude "on behalf of Alex" |
+| `proposal-overview` | work | node panel, 520 px | Overview of a story with alex-claude's pending acceptance proposal |
+| `decision-item` | work | node panel, 680 px | Overview of an open decision that waits for Alex: the question, three options with one recommended and why, and the answer box |
+| `board-whole` | work | whole window | graph with `atlas-backend` selected, Board view with three epic lanes, node panel collapsed to its bar |
+| `my-tasks` | work | dashboard pane, default width | My tasks with seven rows, one in progress at the top |
 | `docs-tab` | work | node panel, 640 px | a seed node's document with a rendered Mermaid diagram |
 
-Each slug gives two crops of its region, captured in a 1440 x 900 CSS px window at 2x, light
-theme, sized to the landing page's fixed frames:
+Each slug gives two crops of its region, in the light and in the dark theme (`THEMES`), captured
+at 2x in a 1440 x 900 CSS px window unless the shot names its own (`viewport` in `SHOTS`), and
+sized to the landing page's fixed frames:
 
 | Crop | Frame | Size |
 |---|---|---|
-| `<slug>.png`, wide shots (`backlog-view`, `board-whole`, `my-tasks`, `fresh-seed-graph`) | 16:10 | the largest 16:10 rectangle in the region; `board-whole` is the whole 1440 x 900 window |
-| `<slug>.png`, panel shots (`history-tab`, `proposal-overview`, `docs-tab`) | 4:5 | the panel's width (480 or 640 px) by 600 or 800 px |
+| `<slug>.png`, wide shots (`backlog-view`, `board-whole`, `my-tasks`, `fresh-seed-graph`) | 16:10 | the largest 16:10 rectangle in the region; `board-whole` is the whole 1760 x 1100 window |
+| `<slug>.png`, panel shots (`history-tab`, `proposal-overview`, `decision-item`, `docs-tab`) | 4:5 | as wide as the panel, or as the window's height allows |
 | `<slug>-390.png`, every slug | 3:4 | 390 x 520 CSS px |
+| `<slug>-dark.png`, `<slug>-390-dark.png` | as above | the same two frames, dark theme |
 
-Both crops are centred on the shot's focal element (`focal` in `SHOTS`) and never leave the
-region. The frames are `WIDE`, `PANEL` and `PHONE` at the top of `capture.py`.
-`dom-text/<slug>.txt` is the page's visible text at capture time; it is what the scrub step
+A wide crop is centred on the shot's focal element (`focal` in `SHOTS`) and never leaves the
+region. The phone crop shows either one element of the wide page, scaled down, or the board's own
+phone layout (`phone` in `SHOTS`), so it can show less than the wide one: `board-whole-390` is two
+columns of two lanes, and `decision-item-390` starts at the options, below the question. The
+frames are `WIDE`, `PANEL` and `PHONE` at the top of `capture.py`.
+`dom-text/<file>.txt` is the page's visible text at capture time; it is what the scrub step
 scanned, and it is there for the reviewer.
 
+The board uses the viewer's system font. The workflow installs Inter and makes it the runner's
+system font, because the runner's own (DejaVu) is much wider than what people see. The PNGs are
+reduced to 256 colours by `pngquant` with a quality floor.
+
 The demo data, in short (`python tools/site/demo_work.py --dry-run` prints all of it):
-two epics, four stories and ten tasks bound to seed nodes under `atlas-backend`, with statuses
-in every column the API can set (to do, in progress, blocked, done); six open tasks assigned to
-Alex, one in progress; one blocked task with a task depending on it; one pending acceptance
-proposal by alex-claude; comments by both; status changes and an edit by the agent, so its
+three epics, five stories and twenty tasks bound to seed nodes under `atlas-backend`, with statuses
+in every column the API can set (to do, in progress, blocked, done); seven open tasks assigned to
+Alex, one in progress; one open decision that alex-claude files for Alex, and a blocked task that
+waits on it; one pending acceptance proposal by alex-claude; comments by both; status changes and an edit by the agent, so its
 history rows name Alex. Every credential is generated in the job and lives only in the job's
 0700 directory.
 

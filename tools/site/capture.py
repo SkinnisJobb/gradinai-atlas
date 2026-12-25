@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The website's screenshots (TASK-1465), from the disposable demo install, with Playwright.
 
-docs/site/content.md section 19 "Format": 1440 x 900 CSS pixels, captured at 2x, light theme,
-cropped to the region named; each also gets a 390 px-wide crop for phones. The slugs are FIXED:
-frontend/landing-v2 references img/shots/<slug>.png and <slug>-390.png.
+docs/site/content.md section 19 "Format": 1440 x 900 CSS pixels, captured at 2x, cropped to the
+region named; each also gets a 390 px-wide crop for phones, and both come in the light and the
+dark theme (THEMES). The slugs are FIXED: frontend/landing-v2 references img/shots/<slug>.png.
 
   phase seed  fresh-seed-graph   the graph on the fresh install, BEFORE demo_work.py runs
-  phase work  backlog-view, history-tab, proposal-overview, board-whole, my-tasks, docs-tab
+  phase work  backlog-view, history-tab, proposal-overview, decision-item, board-whole,
+              my-tasks, docs-tab
 
 Signs in as Alex through the real login form once, then opens each shot in a FRESH browser
 context with only that session cookie, and the board's own per-viewer preferences set before
@@ -19,13 +20,15 @@ its 450 ms transition.
 Output, under --out (default shots/):
   <slug>.png        the named region at 2x, cropped to the landing page's frame: 16:10 for
                     the wide shots (backlog-view, board-whole, my-tasks, fresh-seed-graph),
-                    4:5 for the panel shots (history-tab, proposal-overview, docs-tab); the
-                    largest such rectangle in the region, centred on the focal element
+                    4:5 for the panel shots (history-tab, proposal-overview,
+                    decision-item, docs-tab); the largest such rectangle in the region, centred on the focal element
   <slug>-390.png    3:4, 390 x 520 CSS px, made one of three ways per shot (Shot.phone):
                     narrow   the board's own phone layout (a 390 px window), cropped to the region
                     element  one element of the wide page (Shot.phone_focal, else the focal)
                              shown WHOLE, scaled down to fit, on the page's background
                     wide     the wide crop itself, scaled down to fit
+  <slug>-dark.png, <slug>-390-dark.png
+                    the same two frames in the dark theme
   dom-text/<slug>.txt  the page's visible text at capture time, for the scrub scan
                     (<slug>-390.txt as well for a narrow phone page)
 
@@ -47,7 +50,7 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -61,14 +64,16 @@ VIEWPORT = {"width": 1440, "height": 900}
 SCALE = 2
 #: The landing page's fixed frames (frontend/landing-v2): width:height of each crop.
 WIDE = (16, 10)                    # backlog-view, board-whole, my-tasks, fresh-seed-graph
-PANEL = (4, 5)                     # history-tab, proposal-overview, docs-tab
+PANEL = (4, 5)                     # history-tab, proposal-overview, decision-item, docs-tab
+#: Every shot is taken once per theme: `atlas.theme`'s value, and what its file names end in.
+THEMES = (("light", ""), ("dark", "-dark"))
 PHONE = (3, 4)                     # every -390 crop
 PHONE_W, PHONE_H = 390, 520        # 3:4 at 390 CSS px wide
 #: A phone's window for Shot.phone "narrow": 60% of 867 is 520, so the panel's sheet
 #: (styles/layout.css, max-width 760px) is exactly one 390 x 520 frame.
 PHONE_VIEW = {"width": 390, "height": 867}
 SEED_NODE = "atlas-backend"        # selected in board-whole; contains both demo epics' nodes
-DOCS_NODE = "atlas-graph"          # one document, with a Mermaid diagram (self_seed_data.py)
+DOCS_NODE = "atlas-world-model"    # one document; its Mermaid diagram is small enough to read
 
 
 @dataclass
@@ -89,63 +94,88 @@ class Shot:
     top: bool = False               # the frame starts just above the focal, not centred on it
     phone: str = "element"          # how <slug>-390.png is made: narrow | element | wide
     phone_focal: str | None = None  # phone: the element to frame (narrow) or show whole (element);
-                                    # "A | B" is the box from A's top to B's bottom
-    phone_top: bool = False         # narrow: scroll the phone focal to the top, frame from there
+                                    # "A | B" is the box from A's top to B's bottom,
+                                    # as wide as all the parts
+    phone_prefs: dict = field(default_factory=dict)  # element: taken from a page with these prefs too
+    phone_top: bool = False         # narrow: scroll the phone focal to the top, frame from there down
     phone_pad: int | None = None    # element: padding around it (default: pad, else 12)
 
 
-#: Prefs every shot starts from: light theme, nothing remembered from another shot.
-BASE_PREFS = {"theme": "light", "board.on": False, "dashboard.on": False,
+#: Prefs every shot starts from: nothing remembered from another shot. The theme is added per
+#: pass (storage_items).
+BASE_PREFS = {"board.on": False, "dashboard.on": False,
+              # Collapsed from the first layout: app.js collapses it only after that one, which
+              # has then already clamped the other panes to leave it room (ui/panes.js columns).
+              "pane.dashboard.collapsed": True,
               "graph.links": "contains", "pane.panel.collapsed": None, "work.epic": None,
               "work.who": "all", "work.doneDays": 30, "work.fold": []}
 
 SHOTS = [
     Shot("fresh-seed-graph", "seed", "focus=atlas&steps=1", {},
          "#paneGraph", [("#paneGraph svg.graph g.node", 7)], focal="#paneGraph g.node.focus",
-         # The node counter (top left) and the legend (bottom left) sit at the pane's edges
+         # The node counter, the legend and the Views box sit at the pane's edges
          # and the crop cut them mid-word (views/graph/graph.js, styles/graph.css).
-         hide=("#paneGraph .graph-status", "#paneGraph .graph-legend"), phone="narrow",
+         hide=("#paneGraph .graph-status", "#paneGraph .graph-legend", "#paneGraph .views-box"),
+         # A smaller window than the others: the seven names are then large in the frame.
+         viewport={"width": 1060, "height": 760}, phone="narrow",
          note="the Atlas system node and its six parts, before any work exists"),
     Shot("backlog-view", "work", "focus=atlas",
-         {"board.on": True, "work.view": "backlog", "work.epic": "{backlog-view}", "pane.board": 820},
+         {"board.on": True, "work.view": "backlog", "work.epic": "{backlog-view}", "pane.board": 880},
          "#paneBoard", [("#paneBoard .backlog .brow", 8)], focal="#paneBoard .backlog .brow.type-epic",
-         phone="narrow",
+         # At 390 px the rows have no room left for the names: the wide page's list instead.
+         phone_focal="#paneBoard .backlog", phone_prefs={"pane.board": 660}, phone_pad=4,
          note="Backlog view narrowed to one demo epic: epic > stories > tasks, each with its node chip"),
     Shot("history-tab", "work", "focus=atlas&node={history-tab}",
-         {"panel.tab": "history", "pane.panel": 480},
+         {"panel.tab": "history", "pane.panel": 520},
          "#panePanel", [("#panePanel .events .event", 4), ("#panePanel .events .ev-behalf", 1)],
          focal="#panePanel .events .ev-behalf",
          # At 390 px the tab bar scrolls sideways and cuts "Docs": the wide page's tab bar
          # and history list instead, whole, scaled down.
          phone_focal="#panePanel .ptabs | #panePanel .events",
-         ratio=PANEL, note="entries by Alex and by alex-claude, on behalf of Alex; panel 480 px"),
+         ratio=PANEL, note="entries by Alex and by alex-claude, on behalf of Alex; panel 520 px"),
     Shot("proposal-overview", "work", "focus=atlas&node={proposal-overview}",
-         {"panel.tab": "overview", "pane.panel": 480},
+         {"panel.tab": "overview", "pane.panel": 520},
          "#panePanel", [("#panePanel .proposal .accdiff li", 4),
                         # Approve is the one primary button (views/panel/overview.js); plain
                         # CSS, since _wait_visible runs it through querySelectorAll.
                         ("#panePanel .proposal .pactions button.primary", 1)],
          focal="#panePanel .proposal",
          ratio=PANEL, note="a pending acceptance proposal: removed/added diff, Approve and Reject"),
-    # Four kanban columns of two cards each need ~1300 px for a card to show its full id
-    # (views/work/board.js: minmax(240px, 1fr) per column); 1760 x 1100 keeps 16:10 and
-    # leaves the graph ~420 px on the left.
+    # From the question (the panel's head) to the answer box and its button: 680 x 850, in a
+    # window tall enough for it.
+    Shot("decision-item", "work", "focus=atlas&node={decision-item}",
+         {"panel.tab": "overview", "pane.panel": 680},
+         "#panePanel", [("#panePanel .dec-options > li", 3), ("#panePanel .dec-options .ichip", 1),
+                        ("#panePanel .editform textarea.edit-ta", 1),
+                        ("#panePanel .editform .pactions button.primary", 1)],
+         focal="#panePanel .phead", top=True,
+         viewport={"width": 1440, "height": 1040},
+         phone="narrow", phone_focal="#panePanel .psec:has(.dec-options)", phone_top=True,
+         ratio=PANEL, note="an open decision that waits for Alex: the question, its options, one recommended, and the answer box"),
+    # The graph and the board share the width: four kanban columns of two cards each, wide enough
+    # for whole task ids, and the rest for a graph whose nodes are named.
     Shot("board-whole", "work", f"focus=atlas&node={SEED_NODE}&steps=2",
-         {"board.on": True, "work.view": "board", "pane.board": 1320, "pane.panel.collapsed": True},
-         None, [("#paneGraph svg.graph g.node.selected", 1), ("#paneBoard .kanban .wcard", 10),
-                ("#paneBoard .kanban .lane-head.epic", 2)],
+         {"board.on": True, "work.view": "board", "pane.board": 1130, "pane.panel.collapsed": True},
+         None, [("#paneGraph svg.graph g.node.selected", 1), ("#paneBoard .kanban .wcard", 20),
+                ("#paneBoard .kanban .lane-head.epic", 3)],
          focal="#paneBoard .kanban .wcard.st-blocked",
-         viewport={"width": 1760, "height": 1100}, phone="wide",
-         note="graph with a seed node selected, Board view (two epic lanes), panel collapsed to its bar"),
-    Shot("my-tasks", "work", "focus=atlas", {"dashboard.on": True},
+         viewport={"width": 1760, "height": 1100},
+         # The whole window is unreadable at 390 px: two columns of two lanes instead.
+         phone_focal="#paneBoard .kanban .col-head.st-pending | "
+                     "#paneBoard .kanban .col-head.st-in_progress | "
+                     "#paneBoard .kanban .cell[data-status='pending'] >> nth=1",
+         phone_pad=2,
+         note="graph with a seed node selected, Board view (three epic lanes), panel collapsed to its bar"),
+    Shot("my-tasks", "work", "focus=atlas", {"dashboard.on": True, "pane.dashboard.collapsed": None},
          "#paneDashboard", [("#paneDashboard .dash-box[data-box='my-tasks'] .mt-row", 5)],
          focal="#paneDashboard .dash-box[data-box='my-tasks']", pad=32,
-         note="the Dashboard pane at its default width, My tasks with six rows"),
+         note="the Dashboard pane at its default width, My tasks with seven rows"),
     Shot("docs-tab", "work", f"focus=atlas&node={DOCS_NODE}", {"panel.tab": "docs", "pane.panel": 640},
          "#panePanel", [("#panePanel details.docrow[open] .docbody pre.mermaid svg", 1)],
          # The open document from its header row (kind, title, path) down: centred on the
          # diagram, the frame's top cut the doc's first heading.
          focal="#panePanel details.docrow[open]", top=True,
+         viewport={"width": 1440, "height": 1040},   # room below the tabs for a whole 640 x 800
          # The phone sheet is too short for header and diagram: both, whole, from the wide page.
          phone_focal="#panePanel details.docrow[open] > summary | #panePanel details.docrow[open] pre.mermaid",
          phone_pad=4,                # 12 showed the top of the next line's code chip
@@ -159,10 +189,10 @@ def resolve(text: str, targets: dict[str, str]) -> str:
     return text
 
 
-def storage_items(shot: Shot, targets: dict[str, str]) -> dict[str, str]:
+def storage_items(shot: Shot, targets: dict[str, str], theme: str) -> dict[str, str]:
     """localStorage as the board reads it: `atlas.theme` raw, `atlas.v2.<key>` as JSON."""
     out: dict[str, str] = {}
-    for k, v in {**BASE_PREFS, **shot.prefs}.items():
+    for k, v in {"theme": theme, **BASE_PREFS, **shot.prefs}.items():
         if v is None:
             continue
         if isinstance(v, str):
@@ -177,7 +207,8 @@ def dry_run(phases: list[str], targets: dict[str, str]) -> int:
             continue
         print(f"{s.slug}  [{s.phase}]  {s.note}")
         print(f"  open    /board?{resolve(s.query, targets)}")
-        print(f"  prefs   {json.dumps(storage_items(s, targets))}")
+        print(f"  prefs   {json.dumps(storage_items(s, targets, THEMES[0][0]))}")
+        print(f"  themes  {', '.join(t for t, _ in THEMES)}")
         print(f"  region  {s.region or 'the whole viewport'}, cropped to {s.ratio[0]}:{s.ratio[1]} "
               f"around {s.focal or 'its top left'}")
         if s.viewport:
@@ -192,8 +223,10 @@ def dry_run(phases: list[str], targets: dict[str, str]) -> int:
               + ("  (from its top)" if s.phone_top else ""))
         for sel, n in s.waits:
             print(f"  wait    {n}+ visible  {sel}")
-        print(f"  writes  {s.slug}.png ({s.ratio[0]}:{s.ratio[1]}, the largest that fits the region, @{SCALE}x), "
-              f"{s.slug}-390.png ({PHONE[0]}:{PHONE[1]}, {PHONE_W}x{PHONE_H} css), dom-text/{s.slug}.txt")
+        ends = "|".join(x for _, x in THEMES if x)
+        print(f"  writes  {s.slug}[{ends}].png ({s.ratio[0]}:{s.ratio[1]}, the largest that fits the region, @{SCALE}x), "
+              f"{s.slug}-390[{ends}].png ({PHONE[0]}:{PHONE[1]}, {PHONE_W}x{PHONE_H} css), "
+              f"dom-text/{s.slug}[{ends}].txt")
     return 0
 
 
@@ -365,8 +398,10 @@ _TRIM_JS = """([x, y, w, h]) => {
   return {y: T, height: Math.max(0, B - T), cut};
 }"""
 
-_BG_JS = """(sel) => { let e = sel ? document.querySelector(sel) : document.body;
-  for (e = e && (e.parentElement || e); e; e = e.parentElement) {
+#: The background a crop is padded with: the element's own or the nearest one behind it, or with
+#: `outside` the one around it.
+_BG_JS = """([sel, outside]) => { let e = sel ? document.querySelector(sel) : document.body;
+  for (e = outside && e ? e.parentElement || e : e; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
     if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; }
   return '#ffffff'; }"""
@@ -430,15 +465,15 @@ def _open_mermaid_doc(page, smoke, node: str) -> None:
     raise SystemExit(f"{node}: no document with a Mermaid diagram")
 
 
-def _open(browser, ctxs: list, cookies, smoke, s: Shot, targets: dict[str, str], vp: dict):
+def _open(browser, ctxs: list, cookies, smoke, s: Shot, targets: dict[str, str], vp: dict, theme: str):
     """A fresh context at `vp` with only the session cookie and this shot's prefs, on the
     board, waited and settled: what the shot shows, with nothing hovered or focused."""
     ctx = browser.new_context(
-        viewport=vp, device_scale_factor=SCALE, color_scheme="light",
+        viewport=vp, device_scale_factor=SCALE, color_scheme=theme,
         reduced_motion="reduce", locale="en-US", timezone_id="UTC",
         storage_state={"cookies": cookies, "origins": []})
     ctxs.append(ctx)
-    items = storage_items(s, targets)
+    items = storage_items(s, targets, theme)
     # Before the board's first script (prepaint.js reads the theme in <head>).
     ctx.add_init_script(
         "(() => { try { const items = " + json.dumps(items) + ";"
@@ -453,8 +488,12 @@ def _open(browser, ctxs: list, cookies, smoke, s: Shot, targets: dict[str, str],
         _open_mermaid_doc(page, smoke, DOCS_NODE)
     for sel, n in s.waits:
         _wait_visible(page, sel, n)
+    shown = page.evaluate("document.documentElement.getAttribute('data-theme')")
+    if shown != theme:
+        raise SystemExit(f"{s.slug}: the page shows theme {shown!r}, not {theme!r}")
     _settle(page, s.region)
-    page.mouse.move(0, vp["height"] - 1)
+    # The top edge of the bar: a corner of the stage would leave a pane's bar hovered.
+    page.mouse.move(vp["width"] / 2, 1)
     page.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
     page.wait_for_timeout(100)
     return page
@@ -473,45 +512,48 @@ def capture(phases: list[str], targets: dict[str, str], out: Path) -> int:
             cookies = _sign_in(browser, smoke)
             # The canvas _place draws a trimmed or scaled crop on: same scale, nothing else on it.
             cp = browser.new_context(device_scale_factor=SCALE, color_scheme="light").new_page()
-            for s in SHOTS:
-                if s.phase not in phases:
-                    continue
+            for s, theme, end in [(s, *t) for s in SHOTS if s.phase in phases for t in THEMES]:
+                name, small = f"{s.slug}{end}", f"{s.slug}-390{end}"
                 ctxs = []
                 page = None
                 try:
                     vp = s.viewport or VIEWPORT
-                    page = _open(browser, ctxs, cookies, smoke, s, targets, vp)
+                    page = _open(browser, ctxs, cookies, smoke, s, targets, vp, theme)
                     box = _box(page, s.region, vp)
                     _scroll_focal_in(page, s.focal, box, s.top)
                     fb = _focal_box(page, s.focal)
                     main = fit_clip(box, s.ratio, fb, *(_around(fb, s.pad, s.ratio) if fb and s.pad is not None else ()),
                                     top=s.top)
                     if fb and not _inside(fb, main):
-                        print(f"{s.slug}: WARNING the focal {s.focal} does not fit whole in the crop", file=sys.stderr)
-                    bg = page.evaluate(_BG_JS, s.region)
-                    kept = _trim(page, s.slug, main)
+                        print(f"{name}: WARNING the focal {s.focal} does not fit whole in the crop", file=sys.stderr)
+                    bg = page.evaluate(_BG_JS, [s.region, False])
+                    kept = _trim(page, name, main)
                     if kept == main:
-                        page.screenshot(path=str(out / f"{s.slug}.png"), clip=main, animations="disabled")
+                        page.screenshot(path=str(out / f"{name}.png"), clip=main, animations="disabled")
                     else:
                         _place(cp, page, kept, (main["width"], main["height"]),
-                               (0, kept["y"] - main["y"]), 1.0, bg, out / f"{s.slug}.png")
-                    (out / "dom-text" / f"{s.slug}.txt").write_text(page.inner_text("body") + "\n", encoding="utf-8")
-                    phone = out / f"{s.slug}-390.png"
+                               (0, kept["y"] - main["y"]), 1.0, bg, out / f"{name}.png")
+                    (out / "dom-text" / f"{name}.txt").write_text(page.inner_text("body") + "\n", encoding="utf-8")
+                    phone = out / f"{small}.png"
                     if s.phone == "wide":
-                        _whole(cp, page, s.slug + "-390", main, bg, phone)
+                        _whole(cp, page, small, main, bg, phone)
                     elif s.phone == "element":
                         sel = s.phone_focal or s.focal
+                        if s.phone_prefs:
+                            alt = replace(s, prefs={**s.prefs, **s.phone_prefs})
+                            page = _open(browser, ctxs, cookies, smoke, alt, targets, vp, theme)
+                            box = _box(page, s.region, vp)
                         eb = _span_box(page, sel)
                         if not eb:
-                            raise SystemExit(f"{s.slug}: phone element {sel} has no box")
+                            raise SystemExit(f"{name}: phone element {sel} has no box")
                         pad = next(v for v in (s.phone_pad, s.pad, 12) if v is not None)
                         eb = {"x": eb["x"] - pad, "y": eb["y"] - pad,
                               "width": eb["width"] + 2 * pad, "height": eb["height"] + 2 * pad}
-                        _whole(cp, page, s.slug + "-390", _intersect(eb, box),
-                               page.evaluate(_BG_JS, sel.split("|")[0].strip()), phone)
+                        _whole(cp, page, small, _intersect(eb, box),
+                               page.evaluate(_BG_JS, [sel.split("|")[0].strip(), True]), phone)
                     else:
                         # The board's own phone layout: a 390 px window, the panel a sheet over the graph.
-                        pp = page = _open(browser, ctxs, cookies, smoke, s, targets, PHONE_VIEW)
+                        pp = page = _open(browser, ctxs, cookies, smoke, s, targets, PHONE_VIEW, theme)
                         pbox = _box(pp, s.region, PHONE_VIEW)
                         sel = s.phone_focal or s.focal
                         _scroll_focal_in(pp, sel, pbox, s.phone_top)
@@ -520,23 +562,27 @@ def capture(phases: list[str], targets: dict[str, str], out: Path) -> int:
                         # sides); up to 520 px of its height around the focal, padded to 3:4.
                         h = min(pbox["height"], PHONE_H)
                         y = pbox["y"]
-                        if pf:
-                            y = pf["y"] - 12 if s.phone_top else pf["y"] + pf["height"] / 2 - h / 2
+                        if pf and s.phone_top:
+                            # From the focal down only: what scrolled under the sticky tabs is cut.
+                            y = max(pf["y"] - 12, pbox["y"])
+                            h = min(h, pbox["y"] + pbox["height"] - y)
+                        elif pf:
+                            y = pf["y"] + pf["height"] / 2 - h / 2
                             y = min(max(y, pbox["y"]), pbox["y"] + pbox["height"] - h)
                         crop = {"x": pbox["x"], "y": round(y, 2), "width": min(pbox["width"], PHONE_W),
                                 "height": round(h, 2)}
-                        kept = _trim(pp, s.slug + "-390", crop)
+                        kept = _trim(pp, small, crop)
                         _place(cp, pp, kept, (PHONE_W, PHONE_H),
                                ((PHONE_W - crop["width"]) / 2, (PHONE_H - crop["height"]) / 2 + kept["y"] - crop["y"]),
-                               1.0, pp.evaluate(_BG_JS, s.region), phone)
-                        (out / "dom-text" / f"{s.slug}-390.txt").write_text(pp.inner_text("body") + "\n", encoding="utf-8")
-                    made.append(s.slug)
-                    print(f"{s.slug}: {int(main['width'])}x{int(main['height'])} css -> {s.slug}.png, "
-                          f"{s.slug}-390.png ({s.phone})")
+                               1.0, pp.evaluate(_BG_JS, [s.region, False]), phone)
+                        (out / "dom-text" / f"{small}.txt").write_text(pp.inner_text("body") + "\n", encoding="utf-8")
+                    made.append(name)
+                    print(f"{name}: {int(main['width'])}x{int(main['height'])} css -> {name}.png, "
+                          f"{small}.png ({s.phone})")
                 except Exception:
                     if page is not None:
-                        page.screenshot(path=str(out / f"failed-{s.slug}.png"))
-                    print(f"{s.slug}: FAILED (failed-{s.slug}.png is the page at that moment)", file=sys.stderr)
+                        page.screenshot(path=str(out / f"failed-{name}.png"))
+                    print(f"{name}: FAILED (failed-{name}.png is the page at that moment)", file=sys.stderr)
                     raise
                 finally:
                     for c in ctxs:
