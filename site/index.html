@@ -134,7 +134,7 @@
     <li><h3>It files the work</h3><p>The task, what it belongs to, the part it changes and when it counts as done, all in one step.</p><pre>atlas_file_work("task",
   "Connect a card
    provider")</pre></li>
-    <li class="stop"><h3>It meets a choice that is yours</h3><p>It files a decision for you, through the REST API for now, links the task to it and moves on.</p><p class="ask">Which card provider first?</p></li>
+    <li class="stop"><h3>It meets a choice that is yours</h3><p>It files a decision for you, links the task to it and moves on.</p><p class="ask">Which card provider first?</p></li>
     <li><h3>You answer when you can</h3><p>On the board, with any options and recommendation in front of you. No chat needs to be open.</p><p class="ans">Start with the one we already have a contract with.</p></li>
     <li><h3>The work is done, and on record</h3><p>The result is saved apart from the plan. The history shows who did what, for whom.</p><p class="sig"><b>alex-claude</b> on behalf of <b>Alex</b><br>status: in progress to done</p></li>
   </ol>
@@ -168,7 +168,7 @@
       <p>Only the person asked, and their own agents, can read it. An owner who knows its id can read one for an audit through the API, but has to state why, and the person asked sees it in the history.</p>
       <h3>When is it done?</h3>
       <p>An agent can say what must be true for a task to count as done when it files the task. After that it can only propose a change. A person sees the change line by line, and approves or rejects it.</p>
-      <p class="small">New in v0.2.0-alpha. Agents file decisions through the REST API today. A dedicated MCP tool comes later.</p>
+      <p class="small">Agents file decisions with an MCP tool. No tool answers one: only you do, on the board.</p>
     </div>
     <figure>
       <picture>
@@ -253,8 +253,8 @@
   <details>
     <summary>Everything in the box</summary>
     <div class="box">
-      <div><h3>Planning</h3><ul><li>Epics, stories and tasks with acceptance criteria, results, priorities, labels and dependencies</li><li>Decisions that one person must answer</li><li>Three work views: Epics, Board and Backlog</li><li>A dashboard with your own open tasks</li><li>Comments and history on every piece of work</li><li>Panes in separate windows, kept in step</li></ul></div>
-      <div><h3>For agents</h3><ul><li>An MCP server to read, search, file and update work, and write documents and rules</li><li>A ready-made pack for Claude Code</li><li>Sign-off at the end of a session: what the agent’s key wrote, in one list <em>opt-in</em></li><li>A setup guide that interviews you and records the answers as proposed decisions</li></ul></div>
+      <div><h3>Planning</h3><ul><li>Epics, stories and tasks with acceptance criteria, results, priorities, labels and dependencies</li><li>Decisions that one person must answer</li><li>Three work views: Epics, Board and Backlog</li><li>A dashboard with your open tasks, the decisions waiting on you, and what your agents wrote</li><li>A colour of its own for work that waits on a person</li><li>Comments and history on every piece of work</li><li>Panes in separate windows, kept in step</li></ul></div>
+      <div><h3>For agents</h3><ul><li>An MCP server to read, search, file and update work, ask you for decisions, and write documents and rules</li><li>A ready-made pack for Claude Code</li><li>Sign-off at the end of a session: what the agent’s key wrote, in one list <em>opt-in</em></li><li>A setup guide that interviews you and records the answers as proposed decisions</li></ul></div>
       <div><h3>Access and audit</h3><ul><li>Local accounts, checked against a built-in list of common leaked passwords</li><li>Single sign-on, group sync and an emergency password account <em>opt-in</em></li><li>Project roles: viewer, editor, maintainer, owner</li><li>A log of which agent read what, without the content</li><li>Audit export for your security tools</li></ul></div>
       <div><h3>Operations</h3><ul><li>HTTPS on one published port</li><li>Backups that are restored and checked before they count. Scheduling is <em>opt-in</em></li><li>Restore, rollback and upgrade commands</li><li>Search by meaning <em>opt-in</em></li><li>An MCP gateway with a list of allowed tools <em>opt-in</em></li><li>A settings view for owners: the API’s values and where each comes from, never a secret</li></ul></div>
     </div>
@@ -301,10 +301,10 @@ docker compose exec -T atlas-api atlas-admin \
     <div>
       <h2 id="next-h">Where it stands</h2>
       <p>Atlas is in alpha: settings and APIs still change between releases. The release notes say what changed and how to upgrade.</p>
-      <h3>Not built yet</h3>
+      <h3>New in v0.3.0-alpha</h3>
       <ul class="plain">
-        <li>An MCP tool for filing decisions</li>
-        <li>Dashboard boxes for decisions waiting on you, the flow of work and what your agents are doing</li>
+        <li>MCP tools for filing and listing decisions</li>
+        <li>Dashboard boxes for decisions waiting on you, work that waits on a decision, and what you and your agents got done</li>
         <li>A colour on the board for work that waits on a person</li>
       </ul>
     </div>

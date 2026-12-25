@@ -398,10 +398,10 @@ def norm(s: str) -> str:
 
 
 page_text = norm(" ".join(page.text))
-# What Atlas is, and the claims a reader must never lose: what is not built, what is alpha, what
+# What Atlas is, and the claims a reader must never lose: that it is alpha and still changes, what
 # Atlas does not protect against. Changing one of these is a decision, not a copy edit.
 for phrase in ("Atlas is where a team and its AI agents plan and track the work together",
-               "What is MCP?", "In alpha.", "Not built yet", "An MCP tool for filing decisions",
+               "What is MCP?", "In alpha.", "settings and APIs still change between releases",
                "Atlas cannot protect you from someone with root on the machine",
                "What your agent sends to its own model provider is up to the agent"):
     check(f"the static text says: {phrase[:60]!r}", phrase in page_text)
