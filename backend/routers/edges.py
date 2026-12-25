@@ -19,14 +19,25 @@ from deps import (
     _refuse_contains_loop,
     _refuse_second_binding,
     EdgeDelete,
+    _decision_assignee_refusal,
+    _decision_frozen_refusal,
     _visible_node_ids,
     _require_project_role,
     _projects_before,
     _keep_reachable,
 )
 import rbac
+from node_types import DECISION_TYPE
 
 router = APIRouter()
+
+
+def _decisions_changed_by(s: Session, src: str, dst: str, edge_type: str) -> list[str]:
+    """The decisions an edge says something about: the one it starts from, or, for
+    `contains`, the one it places. Work that waits for a decision (`depends_on` to it)
+    changes that work, not the decision."""
+    ends = [src, dst] if edge_type == "contains" else [src]
+    return [i for i in ends if s.get(GraphNode, i).type == DECISION_TYPE]
 
 
 class EdgeWrite(BaseModel):
@@ -69,6 +80,11 @@ def create_edge(body: EdgeWrite, request: Request) -> JSONResponse:
         if refused is not None:
             return refused
 
+        decisions = _decisions_changed_by(s, body.src, body.dst, body.edge_type)
+        refused = _decision_frozen_refusal(s, *decisions)
+        if refused is not None:
+            return refused
+
         fam_err = _check_family(s, body.edge_type, EDGE_FAMILY_RULES.get(body.edge_type), src, dst)
         if fam_err is not None:
             return fam_err
@@ -91,6 +107,12 @@ def create_edge(body: EdgeWrite, request: Request) -> JSONResponse:
                       directed=body.directed, origin="atlas")
         s.add(e)
         s.flush()
+        for did in decisions:
+            # The same check PATCH /api/workitem makes when it moves or binds one.
+            refused = _decision_assignee_refusal(s, s.get(GraphNode, did).assignee_user_id, [did])
+            if refused is not None:
+                s.rollback()
+                return refused
 
         # TASK-1045 — after the flush, so `e.id` is the real autoincrement
         # value rather than None. Both endpoints are recorded as the governing
@@ -147,7 +169,9 @@ def delete_edge(edge_id: int, request: Request, body: EdgeDelete = EdgeDelete())
         # cross-project edge needs it in each. An edge of a loop has no project
         # to hold a role on.
         if not breaks_loop:
-            refused = _require_project_role(s, [e.src, e.dst], rbac.MAINTAINER)
+            refused = (_require_project_role(s, [e.src, e.dst], rbac.MAINTAINER)
+                       or _decision_frozen_refusal(
+                           s, *_decisions_changed_by(s, e.src, e.dst, e.edge_type)))
             if refused is not None:
                 return refused
         # TASK-1045 — BEFORE the delete: an edge id is meaningless afterwards,

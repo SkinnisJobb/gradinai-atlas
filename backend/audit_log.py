@@ -233,13 +233,34 @@ _KIND_MODEL = {
 }
 
 
-def _rows(kind: str, since: Optional[datetime], until: Optional[datetime]) -> Iterator[tuple]:
+def _without_hidden(kind: str, rows: list, hidden: set[str]) -> list:
+    """The lines of `rows`, leaving out what names a decision in `hidden`: a graph event
+    about one goes, and an agent read keeps its line without that id, unless it served
+    nothing else. The export is not a way to other people's decisions."""
+    render = _KIND_MODEL[kind][1]
+    if not hidden or kind == "auth_event":
+        return [(r, render(r)) for r in rows]
+    if kind == "graph_event":
+        return [(r, render(r)) for r in rows
+                if r.node_id not in hidden and r.related_node_id not in hidden]
+    out = []
+    for r in rows:
+        line = render(r)
+        kept = [i for i in line["node_ids"] if i not in hidden]
+        if kept or not line["node_ids"]:
+            out.append((r, {**line, "node_ids": kept}))
+    return out
+
+
+def _rows(kind: str, since: Optional[datetime], until: Optional[datetime],
+          person_id: Optional[str]) -> Iterator[tuple]:
     """(at, kind order, id, line) for one kind, oldest first, by keyset pages.
 
     Keyset on (at, id), never OFFSET: a row inserted during a long export cannot shift
     a page boundary and duplicate or drop a row, and each page is one index range."""
     from db import session
-    model, render = _KIND_MODEL[kind]
+    from deps import _hidden_decision_history
+    model = _KIND_MODEL[kind][0]
     order = EXPORT_KINDS.index(kind)
     after: Optional[tuple] = None
     while True:
@@ -253,23 +274,27 @@ def _rows(kind: str, since: Optional[datetime], until: Optional[datetime]) -> It
         with session() as s:
             batch = s.scalars(select(model).where(*clauses)
                               .order_by(model.at, model.id).limit(EXPORT_BATCH)).all()
-            out = [(r.at, order, r.id, render(r)) for r in batch]
+            hidden = _hidden_decision_history(s, person_id)
+            out = [(r.at, order, r.id, line) for r, line in _without_hidden(kind, batch, hidden)]
             if batch:
                 after = (batch[-1].at, batch[-1].id)
         yield from out
-        if len(out) < EXPORT_BATCH:
+        if len(batch) < EXPORT_BATCH:
             return
 
 
 def export_lines(kinds: Iterable[str], since: Optional[datetime],
-                 until: Optional[datetime]) -> Iterator[str]:
+                 until: Optional[datetime], person_id: Optional[str]) -> Iterator[str]:
     """One JSON object per line, ordered by time across every kind asked for.
+
+    `person_id` is the person the export is for: their own decisions are in it, nobody
+    else's is. Passed in, because the lines are written after the request's principal is gone.
 
     Ties at one instant break by kind (EXPORT_KINDS order), then id, so the same
     export of the same rows is byte-identical. Keys are emitted in the fixed order of
     the `_*_line` functions."""
     import heapq
-    streams = [_rows(k, since, until) for k in EXPORT_KINDS if k in set(kinds)]
+    streams = [_rows(k, since, until, person_id) for k in EXPORT_KINDS if k in set(kinds)]
     for _at, _order, _id, line in heapq.merge(*streams, key=lambda t: (t[0], t[1], t[2])):
         yield json.dumps(line, ensure_ascii=False, separators=(",", ":"), default=str) + "\n"
 

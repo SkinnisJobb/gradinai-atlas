@@ -37,12 +37,50 @@ from deps import (
     _projects_before,
     _keep_reachable,
     _intent_json,
+    _decision_answer_refusal,
+    _decision_edit_refusal,
+    _question_revision,
+    _revision_ignored,
+    _hidden_decision_ids,
 )
 import rbac
 import audit_log  # STORY-oss-16: the read audit (off unless ATLAS_AUDIT_READS=1)
 import payload_fields  # STORY-oss-14: ignored fields -> `warnings`, or a 422 under ATLAS_STRICT_API
+from node_types import DECISION_STATUSES, DECISION_TYPE
 
 router = APIRouter()
+
+
+def _decision_via_node_route_refusal(field: str = "type") -> JSONResponse:
+    """A decision's parent and assignee are required at
+    create, and only `POST /api/workitem` carries both, so the generic node
+    routes neither create one nor turn a node into or out of one."""
+    return JSONResponse(
+        {"error": "decision_needs_workitem_route", "field": field,
+         "detail": "a decision is created through POST /api/workitem (it needs a parent and an "
+                   "assignee) and its type never changes"},
+        status_code=400,
+    )
+
+
+def _decision_status_refusal(wanted: str | None, given: str | None) -> JSONResponse | None:
+    """400 unless `wanted` is a status a decision may hold: pending, done or cancelled, and
+    never cleared. Who may change it is `deps._decision_edit_refusal`."""
+    if wanted not in DECISION_STATUSES:
+        return JSONResponse(
+            {"error": "unknown status", "field": "status",
+             "detail": f"a decision's status is one of {list(DECISION_STATUSES)}, "
+                       f"got {given!r}", "allowed": list(DECISION_STATUSES)},
+            status_code=400,
+        )
+    return None
+
+
+def _remove_answer(s: Session, node_id: str) -> None:
+    """A decision is reopened: the answer it had goes."""
+    row = _existing_result_row(s, node_id)
+    if row is not None:
+        s.delete(row)
 
 
 class StatusWrite(BaseModel):
@@ -50,6 +88,8 @@ class StatusWrite(BaseModel):
     to revert to any more (TASK-1056 deleted the override/three-way-merge
     machinery that used to make this a "revert to the file" operation)."""
     status: str | None = None
+    #: Required to settle a `decision`: the revision its person read (GET /api/node/{id}).
+    question_revision: str | None = None
     csrf_token: str | None = None
     note: str | None = None
 
@@ -86,6 +126,17 @@ def set_node_status(node_id: str, body: StatusWrite, request: Request) -> JSONRe
                            f"{list(WORKITEM_TYPES)} only"},
                 status_code=409,
             )
+        if n.type == DECISION_TYPE:
+            refused = _decision_status_refusal(wanted, body.status)
+            reopens = False
+            if refused is None:
+                refused, reopens = _decision_edit_refusal(
+                    s, n, wanted, status_named=True, result=False, other=False,
+                    revision=body.question_revision)
+            if refused is not None:
+                return refused
+            if reopens:
+                _remove_answer(s, node_id)
 
         # ONE branch (TASK-1056): write the status on the node, same as every
         # other write this API makes. See this route's own module comment for
@@ -144,6 +195,9 @@ class NodePatch(payload_fields.TracksUnknownFields):
     #: STORY-oss-12: a PROJECT node's key (`ABC`), or null to clear it. Applied
     #: by `_apply_project_key`, never by the generic setattr loop.
     key: str | None = None
+    #: Required to settle a `decision`: the revision its person read (GET /api/node/{id}).
+    #: Never written to the node.
+    question_revision: str | None = None
     csrf_token: str | None = None
 
 
@@ -294,6 +348,8 @@ def create_node(body: NodeWrite, request: Request) -> JSONResponse:
     refused = payload_fields.strict_refusal(ignored)
     if refused is not None:
         return refused
+    if body.type == DECISION_TYPE:
+        return _decision_via_node_route_refusal()
 
     with session() as s:
         # ADR 0051 (RBAC on only): this route creates no edge, so the new node is
@@ -374,7 +430,7 @@ def create_node(body: NodeWrite, request: Request) -> JSONResponse:
 
 @router.patch("/api/node/{node_id}")
 def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
-    from attention import recompute_derived
+    from attention import recompute_derived, _norm
 
     refused = auth.guard_write(request, body.csrf_token)
     if refused is not None:
@@ -392,6 +448,30 @@ def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
         if denied is not None:
             return denied
 
+        reopens = False
+        if n.type != DECISION_TYPE and "question_revision" in body.model_fields_set:
+            ignored.append(_revision_ignored())
+            refused = payload_fields.strict_refusal(ignored)
+            if refused is not None:
+                return refused
+        if n.type == DECISION_TYPE:
+            # First: it locks the row and reads it again, before anything below is taken from it.
+            fields = body.model_dump(exclude_unset=True, exclude={"csrf_token", "question_revision"})
+            wanted = _norm((n.attributes or {}).get("status"))
+            if fields.get("type") not in (None, DECISION_TYPE):
+                return _decision_via_node_route_refusal()
+            if fields.get("attributes") is not None:
+                given = fields["attributes"].get("status")
+                wanted = _norm(given)
+                refused = _decision_status_refusal(wanted, given)
+                if refused is not None:
+                    return refused
+            refused, reopens = _decision_edit_refusal(
+                s, n, wanted, status_named=False, result=False, other=bool(fields),
+                revision=body.question_revision)
+            if refused is not None:
+                return refused
+
         # Was this row reconciled from a file BEFORE this edit? Captured before
         # the flip below overwrites `origin`, so the response can say so — see
         # the note on the flip itself for why this must be visible, not silent.
@@ -406,7 +486,9 @@ def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
         status_before = (n.attributes or {}).get("status")
 
         changed_fields: list[str] = []
-        fields = body.model_dump(exclude_unset=True, exclude={"csrf_token"})
+        fields = body.model_dump(exclude_unset=True, exclude={"csrf_token", "question_revision"})
+        if fields.get("type") == DECISION_TYPE != n.type:
+            return _decision_via_node_route_refusal()
         # STORY-oss-12. `key` is not a column name and has its own rules, so it
         # leaves `fields` before the generic loop. A keyed project cannot be
         # retyped out from under its key in the same breath.
@@ -462,6 +544,8 @@ def edit_node(node_id: str, body: NodePatch, request: Request) -> JSONResponse:
         # removing it (branch `feat/task-1017-graph-write-api`, eea64d6) is no
         # longer wrong for the reason it was rejected — it is simply moot.
         n.origin = "atlas"
+        if reopens:
+            _remove_answer(s, node_id)
 
         try:
             s.flush()
@@ -533,10 +617,22 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
         denied = _guard_node_access(s, node_id)
         if denied is not None:
             return denied
+        is_decision = n.type == DECISION_TYPE
+        if is_decision:
+            # Deleting it deletes the question and its answer.
+            refused = _decision_answer_refusal(n.assignee_user_id)
+            if refused is not None:
+                return refused
 
         incident = s.scalars(
             select(GraphEdge).where(or_(GraphEdge.src == node_id, GraphEdge.dst == node_id))
         ).all()
+        # An edge to a decision the caller may not know about goes with the node and is
+        # mentioned nowhere: not in the refusal, the counts or the role check below. The
+        # decision stays, with its assignee.
+        hidden = _hidden_decision_ids(s)
+        unseen = [e for e in incident if e.src in hidden or e.dst in hidden]
+        incident = [e for e in incident if e not in unseen]
         # ADR 0041 §2 (RBAC on only): `maintainer` on the project of every row
         # removed — the node, and both ends of each edge a cascade takes with it —
         # and `owner` when the node is itself a project root.
@@ -553,8 +649,8 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
                  "edge_count": len(incident)},
                 status_code=409,
             )
-        projects_before = _projects_before(s) if incident else None
-        for e in incident:
+        projects_before = _projects_before(s) if incident or unseen else None
+        for e in incident + unseen:
             # TASK-1045. A cascade is still an edge delete, and an edge that
             # vanishes with no event is exactly the case an audit log is for —
             # so `?cascade=1` produces one `edge.delete` per edge PLUS the
@@ -568,9 +664,12 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
         # TASK-1045 — captured BEFORE the delete, because after it there is
         # nothing left to read them off.
         gone = {"type": n.type, "name": n.name, "edges_deleted": len(incident)}
+        if is_decision:
+            # Who may still read its history (`deps._hidden_decision_history`).
+            gone["assignee"] = n.assignee_user_id
 
         _delete_node_dependents(s, node_id)
-        _delete_node_access(s, node_id, request)
+        _delete_node_access(s, node_id, None if is_decision else request)
         s.delete(n)
         s.flush()
         refused = _keep_reachable(s, projects_before, request)
@@ -583,8 +682,8 @@ def delete_node(node_id: str, request: Request, cascade: int = 0,
         # KNOWN CONSEQUENCE, not a defect to rediscover: `GET /api/events`
         # resolves visibility through `_visible_node_ids`, which is computed
         # over the nodes that EXIST. A deleted node is in no caller's visible
-        # set, so this event is readable by an owner (unrestricted) and by
-        # nobody else. That is the fail-closed direction and it is the right
+        # set, so this event is readable by an owner (unrestricted; for a decision,
+        # only an owner who was its assignee) and by nobody else. That is the fail-closed direction and it is the right
         # one for a first cut; making a delete legible to the members who could
         # see the node while it lived means snapshotting visibility at write
         # time, which is a decision, not an oversight.
@@ -713,8 +812,12 @@ def get_node(node_id: str, request: Request, prose: str | None = None,
         if n is None:
             return JSONResponse({"error": f"unknown node {node_id!r}"}, status_code=404)
 
+        # Before anything else is read (`_question_revision` says why).
+        revision = _question_revision(s, n) if n.type == DECISION_TYPE else None
         d = _graph_node_json(n, None, None, include_prose=True,
                              assignees=_assignee_map(s))
+        if revision is not None:
+            d["question_revision"] = revision
         result_row = _existing_result_row(s, node_id)
         d["result"] = result_row.text if result_row is not None else None
         d["result_heading"] = (

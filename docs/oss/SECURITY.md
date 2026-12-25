@@ -265,6 +265,10 @@ No CORS middleware is installed: every browser caller is same-origin.
 - **Retention.** With `ATLAS_AUDIT_RETENTION_DAYS=N`, `atlas-admin audit purge`, run from cron,
   deletes `audit_read` rows older than N days. `graph_event` and `auth_event` are never purged.
   Unset means keep forever.
+- **Decisions are left out for others.** A `decision` is readable only by its assignee and their
+  agents ([Concepts](guides/concepts.md#decisions)), and an owner's role does not change that. The
+  history and the export leave out what concerns other people's decisions. An owner reads one through
+  `POST /api/workitem/{id}/audit-read`, which records who and why where the assignee sees it.
 - **Export.** `GET /api/audit/export?since=&until=&kinds=` streams all three trails as JSON Lines,
   oldest first, for a SIEM. Two callers may use it: an owner's browser session, or an `admin`-scoped
   token whose linked person is a live owner. That owner is re-checked on every call. Everyone else

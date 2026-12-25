@@ -62,6 +62,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models_graph import WORK_HIERARCHY_EDGE_TYPE, Edge, Node, NodeType
+from node_types import NO_ROLLUP_TYPES
 
 # --------------------------------------------------------------------------- #
 # Attention colour ordering — worst (red) first, matching app.py's RAG/worst().
@@ -409,6 +410,12 @@ def derive(session: Session, goal_config: dict[str, dict] | None = None,
         if e.src in nodes and e.dst in nodes:
             if family_of_type.get(nodes[e.dst].type, "workitem") == "bridge":
                 continue
+            # A decision is a question waiting on a person, not unfinished work.
+            # It keeps its own attention as a childless leaf, and its parent's
+            # completion, attention and attention_count are what they would be
+            # without it.
+            if nodes[e.dst].type in NO_ROLLUP_TYPES:
+                continue
             children[e.src].append(e.dst)
             parents[e.dst].append(e.src)
 
@@ -418,8 +425,16 @@ def derive(session: Session, goal_config: dict[str, dict] | None = None,
     dependents_of: dict[str, list[str]] = defaultdict(list)  # nid -> things that depend on nid
     for e in session.scalars(select(Edge).where(Edge.edge_type == "depends_on")).all():
         if e.src in nodes and e.dst in nodes:
-            deps_of[e.src].append(e.dst)
-            dependents_of[e.dst].append(e.src)
+            # An edge to or from a decision counts for the decision's own colour and
+            # for nobody else's: the other end is readable by people the decision is
+            # hidden from, and its colour would tell them that something is there.
+            if nodes[e.src].type in NO_ROLLUP_TYPES:
+                deps_of[e.src].append(e.dst)
+            elif nodes[e.dst].type in NO_ROLLUP_TYPES:
+                dependents_of[e.dst].append(e.src)
+            else:
+                deps_of[e.src].append(e.dst)
+                dependents_of[e.dst].append(e.src)
 
     # EFFECTIVE status — a pending board override beats the authored frontmatter
     # value, so clicking "done" on the board moves the fill, the ring, the
@@ -682,7 +697,8 @@ def work_load(session: Session, visible_ids: set[str] | None = None) -> dict[str
     # here on: a workitem filed tomorrow without a binding is not invisible.
     by_object: dict[str, list[str]] = defaultdict(list)
     for workitem_id, obj_id in effective_bindings(session).items():
-        if workitem_id in nodes and obj_id in nodes:
+        # A decision is not work on the object ("· N tasks").
+        if workitem_id in nodes and obj_id in nodes and nodes[workitem_id].type not in NO_ROLLUP_TYPES:
             by_object[obj_id].append(workitem_id)
 
     out: dict[str, dict] = {}

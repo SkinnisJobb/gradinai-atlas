@@ -474,7 +474,8 @@ export function scopeItems(ix, scopeId, f = {}) {
 /**
  * Counts for a node's dashboard and glyph. For a world node, the rolled-up work
  * scopeItems would show with no filter (open and done, never cancelled). For a
- * workitem, everything beneath it.
+ * workitem, everything beneath it. A work type off the ladder (a decision) is
+ * not work to finish and is not counted, as the API's own roll-ups leave it out.
  * @param {Index} ix @param {string} id
  */
 export function workCounts(ix, id) {
@@ -483,7 +484,7 @@ export function workCounts(ix, id) {
   if (!n) ids = [];
   else if (n.isWork) ids = [...workDesc(ix, id)].filter((x) => x !== id);
   else { const ws = worldDesc(ix, id); ids = [...ix.byId.values()].filter((w) => w.isWork && ws.has(/** @type {string} */ (boundNode(ix, w.id)))).map((w) => w.id); }
-  const live = ids.map((x) => /** @type {GNode} */ (ix.byId.get(x))).filter((w) => w.status !== "cancelled");
+  const live = ids.map((x) => /** @type {GNode} */ (ix.byId.get(x))).filter((w) => w.status !== "cancelled" && ix.rank.has(w.type));
   const c = { count: live.length, done: 0, active: 0, blocked: 0, open: /** @type {string[]} */ ([]) };
   for (const w of live) {
     if (w.status === "done") c.done++;

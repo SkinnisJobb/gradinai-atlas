@@ -225,6 +225,14 @@ def _file_work_impl(
             "(the workitem types GET /api/vocabulary lists).",
         )
 
+    if type == "decision":
+        raise AtlasError(
+            "decision_not_filed_here",
+            "this tool does not file decisions: it takes neither the options and "
+            "recommendation nor the person who must answer. A decision is created "
+            "through POST /api/workitem, and its assignee answers it on the board; "
+            "no tool can.",
+        )
     if type == "task":
         if id is not None:
             raise AtlasError(

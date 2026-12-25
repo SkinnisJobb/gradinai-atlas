@@ -61,6 +61,7 @@ from deps import (
     record_graph_event,
 )
 import rbac
+from node_types import DECISION_TYPE
 
 router = APIRouter()
 
@@ -324,6 +325,11 @@ def put_adr(adr_id: str, body: AdrWrite, request: Request) -> JSONResponse:
             s, body.project, rbac.EDITOR)
         if denied is not None:
             return denied
+        if s.get(GraphNode, body.project).type == DECISION_TYPE:
+            # Its ADRs would take a prefix in the install-wide space, and the refusal of that
+            # prefix elsewhere would tell of a decision that is somebody else's to read.
+            return _bad("project", "not_a_project",
+                        f"{body.project!r} is a decision; ADRs belong to a project")
         adr_alloc.lock_project(s, body.project)
 
         own = s.scalar(select(AdrRecord.prefix).where(

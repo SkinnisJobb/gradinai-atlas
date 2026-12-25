@@ -31,7 +31,7 @@ Every node type belongs to one of three **families**:
 | Family | Types | What it describes |
 |---|---|---|
 | object (the *world*) | `org`, `project`, `system`, `service`, `component`, `capability`, `agent`, `db`, `host` | things that exist and outlive any piece of work |
-| workitem (the *work*) | `epic`, `story`, `task` | things being done, with a status |
+| workitem (the *work*) | `epic`, `story`, `task`, `decision` | things being done, with a status, and the questions that work waits on |
 | bridge | `skill`, `doc`, `vision` | material attached to the world: practices, documents and design intent |
 
 The types and their families are in a registry table, `node_type`, which is filled in every time
@@ -43,7 +43,7 @@ An edge goes from one node (`src`) to another (`dst`) and has a type. The types 
 
 | Edge | Means | Between |
 |---|---|---|
-| `contains` | *is part of*. This is the decomposition, not ownership or permissions. | object → object, object → bridge, and workitem → workitem (epic → story → task) |
+| `contains` | *is part of*. This is the decomposition, not ownership or permissions. | object → object, object → bridge, and workitem → workitem (epic → story → task, and a decision under any of them) |
 | `works_on` | this work is about that world object. **At most one per workitem.** | workitem → object |
 | `depends_on` | this work waits on that work | workitem → workitem |
 | `uses` | one object stands on another without containing it | object → object |
@@ -111,6 +111,69 @@ change is about policy (who may do something, or what must always be true), bind
 - `priority`, `labels` and `depends_on` edges.
 
 Every change to the graph is recorded in `graph_event`, with the account that made it.
+
+### Decisions
+
+A `decision` is a question that work waits on and a person must answer. It is a workitem, but not a
+level of the hierarchy: its parent is the epic, story or task it concerns, and nothing goes under
+it. File one with `POST /api/workitem`:
+
+- the **name** is the question, and `body` holds the background as prose;
+- `parent` is required, and the id is minted like a task's;
+- it always has an **assignee**, the person who must answer. Without one in the request it is the
+  signed-in person, or the person an agent is linked to; a caller with neither is refused;
+- its status is `pending` (waiting), `done` (answered) or `cancelled` (no longer relevant). The
+  **result** holds the answer;
+- `attributes` may carry `options` (`[{id, label, detail}]`), `recommendation`
+  (`{option, reason}`), `origin` (`{agent, session_id, cwd, project}`), `triggered_by` (`"agent"`
+  or `{guardrail}`) and `proposed_node` (`{parent, name, type}`). `origin.cwd` must be relative to
+  the project; an absolute path is refused;
+- it stays a decision: no edit turns it into another type, or another item into a decision.
+
+Work that waits for the answer points at the decision with `depends_on`. A decision counts toward
+neither its parent's completion and attention nor a world node's amount of work, and it does not
+change the colour of the work that waits for it.
+
+**Who reads it.** Its assignee and the agents linked to them, and nobody else: not the person who
+filed it for somebody else, and not an instance owner. For everyone else it does not exist. Its id
+answers like one that was never used, and it is in no list, count, search, history, export or
+`depends_on`. Work that waits for a decision you cannot see looks like work that waits for nothing.
+The project's own rules still apply on top. Ids, event numbers and other row numbers are shared by
+the whole install, so a gap in them can show that something was filed, though not what or by whom.
+
+**Who answers it.** Only the assignee, signed in on the board. Answering is setting `done` or
+`cancelled` or writing the result; reopening and deleting are theirs too. An agent is refused with
+`decision_needs_a_person`, whatever its token's scopes. It can still file a decision and edit a
+decision's text while it waits. Who the assignee is, is the assignee's to change too.
+
+**An answer belongs to the question as it stood.** `GET /api/node/{id}` returns a decision's
+`question_revision`, and answering it takes that value back, on `PATCH /api/workitem/{id}` as on the
+status route. If anybody changed the question after it was read, the answer is refused with
+`409 question_changed` and nothing is saved: read it again, then answer. Without the value the
+answer is refused with `400 question_revision_required`. The board sends it from the item's panel,
+and moving a decision's card to `done` or `cancelled` asks you to open it first. Once a decision has a result, or is `done` or
+`cancelled`, nothing about it changes, for the assignee either: not its text, options, documents,
+place or assignee (`409 decision_answered`). The assignee reopens it by setting it to `pending`,
+which removes the answer; copy the text first if you want to keep it. Comments, and work that waits
+for it, can still be added, and the assignee can still delete it.
+
+- The assignee must be able to read and edit where the decision sits; otherwise it is refused with
+  `assignee_cannot_answer`.
+- Filing a decision for somebody else, or reassigning one, returns its id and nothing more. Link the
+  waiting work before you hand it on, or let its assignee do it.
+- If the parent is deleted, the decision stays with its assignee, without a parent.
+- If the assignee's account is disabled, the decision is readable by nobody until the account is
+  enabled again. File a new one for somebody else.
+- A decision holds no ADRs of its own (`not_a_project`). Record the outcome in the project's.
+- It takes a person's account: without accounts there is nobody to assign one to.
+
+**Audit.** An instance owner can read one decision at a time with
+`POST /api/workitem/{id}/audit-read`, signed in as a person and stating a `purpose`. Every such read
+is an event on the decision (`node.decision.audit_read`), which its assignee sees with the reader and
+the purpose. Nothing lists other people's decisions, so the id has to be known. Somebody with access
+to the database itself can read everything in it.
+
+`GET /api/workitems?type=decision&status=pending&assignee=me` lists the ones waiting for you.
 
 ## Roll-up: work rolls up, intent rolls down
 

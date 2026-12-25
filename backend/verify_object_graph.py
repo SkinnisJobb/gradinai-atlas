@@ -2043,6 +2043,8 @@ def verify_write_scope_enforcement() -> None:
         ("POST", "/api/workitem/{workitem_id}/acceptance-proposal"): {"acceptance": ["x"]},
         ("POST", "/api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/approve"): {},
         ("POST", "/api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/reject"): {},
+        # The audit read of a decision; the rest of its gates are in verify_decision_access.py.
+        ("POST", "/api/workitem/{workitem_id}/audit-read"): {"purpose": "x"},
         ("PUT", "/api/node/{node_id}/doc"): {"path": "docs/nodes/x/y.md", "content": "x"},
         ("DELETE", "/api/node/{node_id}/doc"): {},
         ("POST", "/api/node/{node_id}/intent"): {

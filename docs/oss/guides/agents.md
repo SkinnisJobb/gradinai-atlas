@@ -296,6 +296,10 @@ at a time. `atlas_capabilities` is about 25 KB; the tool list already arrives wi
   make or move these edges.
 - **Find the parent cheaply** (`atlas_search(type="story", q=...)`, then `atlas_structure`). If
   several fit, ask the person. If none fits, say so.
+- **A question only a person can answer is a `decision`**, filed with `POST /api/workitem` under the
+  item it concerns; `atlas_file_work` does not take one. An agent sees only its own person's
+  decisions, and never answers one: that person does, on the board. See
+  [Concepts](concepts.md#decisions).
 - **Never invent an id.** A task's id is minted by the server; read it off the response. An epic or
   story takes a slug id (`EPIC-search-rework`) that you propose to the person. `parent`, `binding`
   and `depends_on` must be ids an Atlas tool returned in this session.
@@ -351,11 +355,11 @@ The API enforces these; the agent cannot talk its way past them.
 | Scopes gate writes | 403 naming the missing scope; a `read` token cannot write, and deletes and access administration need `admin` |
 | No token exercises `owner` | granting roles and other owner acts are always done by a person |
 | A token cannot mint tokens | creating an agent credential needs a signed-in person and their password, or for an SSO person a fresh IdP sign-in (`session_required`, `password_incorrect`, `step_up_required`) |
-| Task ids are minted | `id_is_minted` on a task with an `id`; `id_required` on an epic or story without one |
+| Task ids are minted | `id_is_minted` on a task or decision with an `id`; `id_required` on an epic or story without one |
 | Outcomes are not spec | `result_in_body` when `body` has a `## Result` or `## Outcome` section |
 | Hierarchy edges only through work tools | `atlas_node_write` and `atlas_edge_write` cannot make an epic > story > task edge; illegal moves are refused before anything is written (`parent_order`, `parent_cycle`, ...) |
 | Acceptance needs a person | `acceptance_is_not_yours_to_write` |
-| Decisions need a person | `decision_needs_a_person` when a token tries to accept a setup-guide ADR |
+| Decisions need a person | `decision_needs_a_person` when a token tries to accept a setup-guide ADR, or to answer, cancel, reopen, reassign or delete a `decision`. `decision_answered` when anybody edits one that has been answered |
 | Deletes are off by default | `atlas_delete` is not in the tool list unless the operator sets `ATLAS_MCP_ENABLE_DELETE`, and then needs `admin`. It is permanent; a node delete demands `expected_edge_count` |
 | Strict installs refuse unknown fields | with `ATLAS_STRICT_API=1`, a 422 naming the field instead of a `warnings` entry |
 | Browser origins | atlas-mcp answers 421 to an unknown Host and 403 to an unknown `Origin`, against DNS rebinding |

@@ -45,6 +45,13 @@ test("a new view gets the first free default name", () => {
   assert.equal(nextViewName([{ name: "View 1" }, { name: "view 2" }]), "View 3");
 });
 
+test("a view saved with work as nodes opens without it, and still reads as the current view", () => {
+  const old = { ...snapshotView(STATE, "Old"), work: true };
+  const patch = viewPatch(old, () => true);
+  assert.equal(patch.work, false);
+  assert.ok(viewMatches(old, { ...STATE, ...patch }));
+});
+
 test("a view of the roots holds their own step count, and leaves a focus's alone", () => {
   const v = snapshotView({ ...STATE, focus: null, steps: 4, rootSteps: 0 }, "Roots");
   assert.equal(v.steps, 0);

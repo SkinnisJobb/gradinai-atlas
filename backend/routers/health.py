@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 import models_auth
@@ -17,7 +17,7 @@ import settings     # ATLAS_DISABLED_FEATURES (STORY-oss-08)
 import retrieval    # ATLAS_RETRIEVAL (ADR 0044): only `enabled()` is read here
 import cert_expiry  # ATLAS_CERT_EXPIRY_FILE (TASK-1419): the server certificate's expiry
 from db import Component, session
-from deps import _visible_node_ids
+from deps import _hidden_decision_history, _visible_by_project, _visible_node_ids
 from routers.assets import ASSET_FILES
 from routers.audit import _may_export
 
@@ -51,22 +51,29 @@ def health() -> dict:
     edge go through `_visible_node_ids`, like every other read, and
     `token_warnings` through `_token_accounts`. The warnings' own counts, and what
     `undocumented_assets` calls documented, are over the nodes and edges the caller sees too.
-    `node_count`, `edge_count` and `event_count` are over the whole graph.
+    `node_count`, `edge_count` and `event_count` are over the whole graph, less the decisions
+    that are not the caller's (`_hidden_decision_history`).
     """
     from node_types import edge_type_warnings, name_register_warnings  # local import: see startup()
 
     with session() as s:
         # ATLAS_LEGACY_V0=0 (STORY-oss-07) creates no `component` table: nothing v0 is seeded.
         n = s.scalar(select(Component).limit(1)) if db.LEGACY_V0 else None
-        node_count = s.scalar(select(func.count()).select_from(models_graph.Node))
-        edge_count = s.scalar(select(func.count()).select_from(models_graph.Edge))
+        # Over the whole graph, except the decisions the caller may not know about.
+        Node, Edge, Event = models_graph.Node, models_graph.Edge, models_graph.GraphEvent
+        gone = _hidden_decision_history(s)
+        node_count = s.scalar(select(func.count()).select_from(Node).where(Node.id.not_in(gone)))
+        edge_count = s.scalar(select(func.count()).select_from(Edge).where(
+            Edge.src.not_in(gone), Edge.dst.not_in(gone)))
         # `graph_event` grows and is never pruned, ON PURPOSE — retention was
         # considered and declined, because this database is single-digit
         # megabytes and the real write rate is one person plus a few agents.
         # A decision to let something grow forever is only safe while somebody
         # can see how fast: this is that number, and it is here rather than in
         # any prose because prose goes stale and a query does not.
-        event_count = s.scalar(select(func.count()).select_from(models_graph.GraphEvent))
+        event_count = s.scalar(select(func.count()).select_from(Event).where(
+            *(or_(col.is_(None), col.not_in(gone)) for col in (Event.node_id, Event.related_node_id)
+              if gone)))
         warnings = auth.token_warnings(s, _token_accounts(s))
         visible_ids = _visible_node_ids(s)
         undocumented = undocumented_assets(s, visible_ids)
@@ -74,8 +81,13 @@ def health() -> dict:
                  if visible_ids is None or w["id"] in visible_ids]
         # A `contains` loop hides its own nodes from everybody but an instance owner, who
         # repairs it by edge id (DELETE /api/edge/{id}) and so is told of every loop.
-        edge_type_drift = edge_type_warnings(
-            s, visible_ids, loop_ids=None if _may_export() else visible_ids)
+        # A decision that is not the caller's is left out of that too, and it does not make
+        # the caller one who sees only part of the graph: that would show that it exists.
+        loop_ids = visible_ids
+        if _may_export():
+            loop_ids = set(s.scalars(select(Node.id).where(Node.id.not_in(gone)))) if gone else None
+        edge_type_drift = edge_type_warnings(s, visible_ids, loop_ids=loop_ids,
+                                             whole=_visible_by_project(s) is None)
     return {
         "ok": True,
         "seeded": bool(n),

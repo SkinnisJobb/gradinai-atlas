@@ -6,6 +6,8 @@ router lives in that router's module instead.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -13,16 +15,18 @@ from contextvars import ContextVar
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import delete, or_, select, text
+from sqlalchemy import and_, delete, or_, select, text
 from sqlalchemy.orm import Session
 
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
 import node_types    # the node_type seeds: workitem types and ladder (TASK-1389)
 import models_auth   # auth_* + node_visibility, own Bases (ADR 0025/0026, TASK-966/973)
 import auth         # THE GATE (TASK-967) + service tokens (TASK-968)
+import payload_fields  # STORY-oss-14: the shape of a `warnings` entry
 import rbac         # project RBAC (ADR 0041); inert unless ATLAS_RBAC=projects
 import settings
 from models_graph import Edge as GraphEdge, Node as GraphNode
+from node_types import DECISION_TYPE
 
 FRONTEND = settings.load_frontend_dir()  # ATLAS_FRONTEND_DIR; the rule is in settings.py (TASK-1433)
 
@@ -422,8 +426,8 @@ WORKITEM_TYPES = node_types.WORKITEM_TYPES
 #: The work hierarchy's ORDER, top first (TASK-1378): a parent must sit strictly
 #: above its child, so epic > story > task. It is each seed's `rank`, and only
 #: the seeds that have one (TASK-1389): a workitem type is no longer a rung just
-#: by being in `WORKITEM_TYPES`, so a type off the ladder (ADR 0048's
-#: `decision`) can join the vocabulary without becoming a rung below task. The
+#: by being in `WORKITEM_TYPES`, so a type off the ladder
+#: (`decision`) can join the vocabulary without becoming a rung below task. The
 #: ladder is epic > story > task (owner decision 2026-11-10). A further rung,
 #: if one is ever seeded with a `rank`, is taken by this rule with no other edit.
 #: Levels may be skipped (a task straight under an epic); a level may not be
@@ -897,6 +901,230 @@ def _result_heading_display(heading: str) -> str:
 # forgetting.
 # --------------------------------------------------------------------------- #
 def _visible_node_ids(s: Session) -> set[str] | None:
+    """Node ids the CURRENT PRINCIPAL may see, or `None` for "no restriction".
+
+    Two rules, both applied here and nowhere else. `_visible_by_project` is the
+    project's: roles, private marks and grants. The other follows a person: a
+    `decision` is readable only by its assignee and by the agents linked to that
+    assignee (`_hidden_decision_ids`), whatever anybody's role is, an instance
+    owner's included. It only narrows: an assignee who cannot see the project does
+    not see the decision in it.
+
+    `None` therefore means that no project rule restricts the caller AND nobody
+    else has a decision. An owner may get a set."""
+    visible_ids = _visible_by_project(s)
+    if visible_ids is not None and not visible_ids:
+        return visible_ids
+    hidden = _hidden_decision_ids(s)
+    if not hidden:
+        return visible_ids
+    if visible_ids is None:
+        visible_ids = set(s.scalars(select(GraphNode.id)).all())
+    return visible_ids - hidden
+
+
+def _hidden_decision_ids(s: Session, person_id: str | None = None) -> set[str]:
+    """The decisions that exist and are not for the caller to know about: every one
+    whose assignee is not the person behind the request (themselves, or the person
+    an agent is linked to). A caller with no person behind it hides them all, and so
+    does a decision with no assignee. `person_id` replaces the request's own person,
+    for a caller that runs after the request's principal is gone."""
+    person_id = person_id or _responsible_user_id(auth.current_principal.get())
+    q = select(GraphNode.id).where(GraphNode.type == DECISION_TYPE)
+    if person_id is not None:
+        q = q.where(or_(GraphNode.assignee_user_id.is_(None),
+                        GraphNode.assignee_user_id != person_id))
+    return set(s.scalars(q).all())
+
+
+def _hidden_decision_history(s: Session, person_id: str | None = None) -> set[str]:
+    """`_hidden_decision_ids`, plus the DELETED decisions that were not the caller's.
+    For what outlives a node: its events, and its id. The `node.delete` event of a
+    decision names its last assignee; one that names nobody is hidden from everybody."""
+    person_id = person_id or _responsible_user_id(auth.current_principal.get())
+    Event = models_graph.GraphEvent
+    gone = {nid for nid, detail in s.execute(select(Event.entity_id, Event.detail).where(
+                Event.action == "node.delete", Event.entity_type == "node",
+                Event.detail["type"].astext == DECISION_TYPE)).all()
+            if person_id is None or detail.get("assignee") != person_id}
+    return _hidden_decision_ids(s, person_id) | gone
+
+
+def _event_visibility_clauses(s: Session) -> list:
+    """The access rule for `graph_event` rows, as WHERE clauses: every node an event
+    names must be one the caller may see. A caller no project rule restricts also
+    reads the events of deleted nodes, which are in no visible set, so the hidden
+    decisions are excluded by id here rather than by what is left."""
+    Event = models_graph.GraphEvent
+    clauses = []
+    visible_ids = _visible_by_project(s)
+    if visible_ids is not None:
+        clauses += [or_(col.is_(None), col.in_(visible_ids))
+                    for col in (Event.node_id, Event.related_node_id)]
+    hidden = _hidden_decision_history(s)
+    if hidden:
+        clauses += [or_(col.is_(None), col.not_in(hidden))
+                    for col in (Event.node_id, Event.related_node_id)]
+    return clauses
+
+
+@contextmanager
+def _asking_as(user):
+    """Ask an access question for the account `user` instead of the caller, by
+    installing it as the principal: the rules stay in one copy. Reads only."""
+    tok = auth.current_principal.set(auth.Principal(
+        kind="probe", user_id=user.id, subject=user.subject, role=user.role,
+        is_service=False, must_change_password=False,
+    ))
+    try:
+        yield
+    finally:
+        auth.current_principal.reset(tok)
+
+
+def _decision_assignee_refusal(s: Session, assignee_id: str, node_ids) -> JSONResponse | None:
+    """400 if `assignee_id` could not read and answer a decision that sits with
+    `node_ids` (its parent and binding, or the decision itself). Nobody else can read
+    it, so it would wait for an answer that cannot come."""
+    ids = [i for i in node_ids if i]
+    with _asking_as(s.get(models_auth.AuthUser, assignee_id)):
+        visible_ids = _visible_by_project(s)
+        ok = ((visible_ids is None or visible_ids.issuperset(ids))
+              and _require_project_role(s, ids, rbac.EDITOR) is None)
+    if ok:
+        return None
+    return JSONResponse(
+        {"error": "assignee_cannot_answer", "field": "assignee",
+         "detail": "a decision is readable only by its assignee, and this person cannot read and "
+                   "edit items where it would sit; give them access there first, or choose "
+                   "somebody who has it"},
+        status_code=400)
+
+
+def _decision_answer_refusal(assignee_id: str | None) -> JSONResponse | None:
+    """`None` if the caller may answer, cancel, reopen or delete a decision assigned to
+    `assignee_id`, else the 403. Only the assignee, signed in as a person: no token,
+    whatever its scopes, and not even their own agent's. Call after the visibility
+    check, so it only ever reaches somebody who can read the decision."""
+    principal = auth.current_principal.get()
+    if (principal is not None and principal.kind == "session" and principal.user_id
+            and principal.user_id == assignee_id):
+        return None
+    return JSONResponse(
+        {"error": "decision_needs_a_person",
+         "detail": "A decision is answered, cancelled, reopened or deleted only by its assignee, "
+                   "signed in on the board. A token cannot do it, whatever its scopes.",
+         "principal_kind": (principal.kind if principal else None)},
+        status_code=403)
+
+
+def _decision_answered(s: Session, n: GraphNode) -> bool:
+    """Is this decision settled (done or cancelled), or does it hold an answer? Locks its
+    row until the request ends, so that a question cannot change while it is answered."""
+    from attention import _norm
+
+    s.refresh(n, with_for_update=True)
+    return (_norm((n.attributes or {}).get("status")) != "pending"
+            or _existing_result_row(s, n.id) is not None)
+
+
+def _decision_is_answered_response() -> JSONResponse:
+    return JSONResponse(
+        {"error": "decision_answered",
+         "detail": "this decision has been answered, so its question stays as it was asked and "
+                   "its answer as it was given. Its assignee reopens it first, by setting its "
+                   "status to pending on the board; that removes the answer"},
+        status_code=409)
+
+
+def _decision_frozen_refusal(s: Session, *node_ids: str) -> JSONResponse | None:
+    """409 if one of `node_ids` is an answered decision: for a write that would change what
+    was asked. Any other node passes. Call after the access checks."""
+    for nid in sorted(set(node_ids)):
+        n = s.get(GraphNode, nid)
+        if n is not None and n.type == DECISION_TYPE and _decision_answered(s, n):
+            return _decision_is_answered_response()
+    return None
+
+
+def _question_revision(s: Session, n: GraphNode) -> str:
+    """A hash of what a decision asks: its texts, attributes, criteria, documents, intents and
+    edges, and not its status or answer. A read computes it BEFORE it reads those parts for
+    its response, so that a change in between makes the revision too old, never too new."""
+    D, I = models_graph.NodeDoc, models_graph.NodeIntent
+    attrs = {k: v for k, v in (n.attributes or {}).items() if k != "status"}
+    parts = [
+        [n.name, n.summary, n.abstract, n.detail, n.body, n.priority, n.labels, attrs],
+        _acceptance_list(s, n.id),
+        [list(r) for r in s.execute(select(D.path, D.content).where(D.node_id == n.id).order_by(D.path))],
+        [list(r) for r in s.execute(select(I.slug, I.kind, I.title, I.statement, I.source).where(
+            I.node_id == n.id).order_by(I.position, I.slug))],
+        [list(r) for r in s.execute(select(GraphEdge.src, GraphEdge.edge_type, GraphEdge.dst).where(or_(
+            GraphEdge.src == n.id, and_(GraphEdge.dst == n.id, GraphEdge.edge_type == "contains"))
+        ).order_by(GraphEdge.src, GraphEdge.edge_type, GraphEdge.dst))],
+    ]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _revision_ignored() -> dict:
+    """The `warnings` entry for a `question_revision` sent to an item that is no decision."""
+    return payload_fields.problem(
+        "question_revision", payload_fields.IGNORED,
+        "`question_revision` was not read: only a decision's answer names one.")
+
+
+def _question_revision_refusal(s: Session, n: GraphNode, given: str | None) -> JSONResponse | None:
+    """400 if an answer does not say which question it answers, 409 if that one has changed."""
+    if not given:
+        return JSONResponse(
+            {"error": "question_revision_required", "field": "question_revision",
+             "detail": "open the decision and read it before you answer: an answer says which version "
+                       "of the question it is for, with the `question_revision` that "
+                       "GET /api/node/{id} returns"},
+            status_code=400)
+    if given != _question_revision(s, n):
+        return JSONResponse(
+            {"error": "question_changed", "field": "question_revision",
+             "detail": "the question was changed after you opened it, and nothing was saved. "
+                       "Read it again, and then answer"},
+            status_code=409)
+    return None
+
+
+def _decision_edit_refusal(s: Session, n: GraphNode, wanted: str | None, *, status_named: bool,
+                           result: bool, other: bool,
+                           revision: str | None) -> tuple[JSONResponse | None, bool]:
+    """The rule for an edit of a decision, one for every route: `(refusal, reopens)`.
+
+    `wanted` is the status it would have afterwards, `status_named` whether the request
+    names a status itself, `result` and `other` whether it sends an answer or anything
+    else. Waiting, its assignee's agents may edit it; only the assignee in person changes
+    its status or answers it. Answered, it takes one edit, that person reopening it, and
+    then the caller removes the stored answer (`reopens`): an answer belongs to the
+    question as it stood. So an answer also names the `revision` its person read."""
+    from attention import _norm
+
+    answered = _decision_answered(s, n)
+    was = _norm((n.attributes or {}).get("status"))
+    acts = result or wanted != was or (status_named and (wanted != "pending" or answered))
+    if acts:
+        refusal = _decision_answer_refusal(n.assignee_user_id)
+        if refusal is not None:
+            return refusal, False
+    if not answered:
+        # The row is locked, so the question cannot change between this and the commit.
+        return (_question_revision_refusal(s, n, revision) if acts else None), False
+    if not (acts or other):
+        return None, False
+    if wanted == "pending" and (was != "pending" or status_named):
+        return None, True
+    if was == "pending" and wanted != "pending" and not (result or other):
+        # Its answer was stored first; this settles it.
+        return _question_revision_refusal(s, n, revision), False
+    return _decision_is_answered_response(), False
+
+
+def _visible_by_project(s: Session) -> set[str] | None:
     """Node ids the CURRENT PRINCIPAL (`auth.current_principal`) may see, or
     `None` for "no restriction — return everything".
 
@@ -1124,9 +1352,9 @@ def _node_id_taken(s: Session, node_id: str) -> JSONResponse | None:
     deleted (`models_graph.node_id_retired`): its history is kept under the id,
     and belongs to the node that made it.
 
-    A caller who may see the node is told it exists, and a caller with no
-    visibility restriction, who can read the delete event, is told the node was
-    deleted. Everybody else gets one answer for a node they cannot see and a node
+    A caller who may see the node is told it exists. A caller no project rule
+    restricts is told that it was deleted or is not theirs to see: one answer for a
+    deleted node and somebody else's decision, live or deleted. Everybody else gets one answer for a node they cannot see and a node
     that is gone, so the refusal does not say which of the two it is.
     """
     live = s.get(GraphNode, node_id) is not None
@@ -1135,10 +1363,10 @@ def _node_id_taken(s: Session, node_id: str) -> JSONResponse | None:
     visible_ids = _visible_node_ids(s)
     if live and (visible_ids is None or node_id in visible_ids):
         body = {"error": "node_exists", "detail": f"node {node_id!r} already exists"}
-    elif not live and visible_ids is None:
+    elif _visible_by_project(s) is None:
         body = {"error": "node_id_retired", "field": "id",
-                "detail": f"node {node_id!r} was deleted, and its history is kept under that id; "
-                          "choose another id"}
+                "detail": f"node {node_id!r} was deleted, and its history is kept under that id, "
+                          "or it is not yours to see; choose another id"}
     else:
         body = {"error": "node_exists",
                 "detail": f"the id {node_id!r} is in use or has been used before; "
@@ -1146,7 +1374,7 @@ def _node_id_taken(s: Session, node_id: str) -> JSONResponse | None:
     return JSONResponse(body, status_code=409)
 
 
-def _delete_node_access(s: Session, node_id: str, request: Request) -> None:
+def _delete_node_access(s: Session, node_id: str, request: Request | None) -> None:
     """Remove the grants and project role bindings of a node that is being deleted,
     in the caller's transaction. Whatever `ATLAS_RBAC` says: a binding can be stored
     while it is off.
@@ -1157,11 +1385,15 @@ def _delete_node_access(s: Session, node_id: str, request: Request) -> None:
 
     Audited as the `routers.access` routes audit the same removals, in `auth_event`
     and one event per account or group whose access went. Call before the commit.
+    `request=None` (a decision, whose id an owner reading `auth_event` may not see)
+    removes them without the events: only its assignee can hold one.
     """
     G, B = models_auth.NodeGrant, models_auth.ProjectRoleBinding
     principal = auth.current_principal.get()
 
     def audit(event: str, detail: str, user_id: str | None = None) -> None:
+        if request is None:
+            return
         auth._event(s, event, user_id=user_id,
                     actor=principal.subject if principal is not None else None,
                     ip=auth._client_ip(request), user_agent=auth._user_agent(request),
@@ -1240,6 +1472,16 @@ def _bind_project_root_creator(s: Session, node_id: str, person_id: str | None,
                                                       person_id, rbac.OWNER))
 
 
+def _bind_decision_assignee(s: Session, node_id: str, assignee_id: str | None) -> None:
+    """RBAC on: a decision left without a parent and a binding is its own project, and
+    its assignee owns it, so that they still read and answer it."""
+    B = models_auth.ProjectRoleBinding
+    if assignee_id is None or s.get(B, (node_id, models_auth.PRINCIPAL_USER, assignee_id)) is not None:
+        return
+    s.add(B(project_id=node_id, principal_kind=models_auth.PRINCIPAL_USER,
+            principal_id=assignee_id, role=rbac.OWNER, granted_by=None))
+
+
 def _projects_before(s: Session) -> dict | None:
     """Which project each node is in, read BEFORE an edit that may move nodes, for
     `_keep_reachable` after it. None with RBAC off, reading nothing."""
@@ -1262,7 +1504,15 @@ def _keep_reachable(s: Session, before: dict | None, request: Request) -> JSONRe
     moved = {nid: projs for nid, projs in after.items() if nid in before and projs != before[nid]}
     if not moved:
         return None
+    decisions = dict(s.execute(select(GraphNode.id, GraphNode.assignee_user_id).where(
+        GraphNode.type == DECISION_TYPE, GraphNode.id.in_(moved))).all())
     for root in sorted(rbac.project_ids(moved) - rbac.project_ids(before)):
+        if root in decisions:
+            # Its assignee's, not the caller's, who may not know it is there. No
+            # `auth_event`: an owner reads those, and it would name the decision.
+            # The edge's own `edge.delete` event records the move.
+            _bind_decision_assignee(s, root, decisions[root])
+            continue
         # An agent with no linked person owns nothing; `unheld` below decides.
         person_id, _ = _project_root_creator(root)
         _bind_project_root_creator(s, root, person_id, request)
@@ -1270,7 +1520,10 @@ def _keep_reachable(s: Session, before: dict | None, request: Request) -> JSONRe
     principal = auth.current_principal.get()
     unheld = {p for p in rbac.unheld(s, rbac.project_ids(moved))
               if rbac.role_on_project(s, principal, p) is None}
-    lost = {nid for nid, projs in moved.items() if not projs or projs & unheld}
+    # A decision never decides: its assignee holds it, and a refusal would tell the
+    # caller that something they cannot see is there.
+    lost = {nid for nid, projs in moved.items()
+            if nid not in decisions and (not projs or projs & unheld)}
     if not lost:
         return None
     s.rollback()

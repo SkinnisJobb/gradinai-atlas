@@ -21,10 +21,10 @@ WHAT IS COUNTED.
     an epic or story reaching done is not a task done (owner decision, 2026-10-30).
   - `agents`: per agent account linked to the person, the `graph_event` rows it wrote in the
     same two windows and the time of its latest write (any age), or null.
-  - `decisions`: deliberately ABSENT, not zero, until the decision type exists (TASK-1453).
+  - `decisions`: deliberately ABSENT, not zero: this route does not count them.
 
-ACCESS. Every count is computed from rows already filtered by `_visible_node_ids` INSIDE the
-query, the same rule as `GET /api/events`: an event is counted only when every node it names
+ACCESS. Every count is computed from rows already filtered INSIDE the query by
+`_event_visibility_clauses`, the rule of `GET /api/events`: an event is counted only when every node it names
 is visible to the caller. A count over a hidden node is information about a hidden node, so a
 post-filter would not do. For an agent token that is the agent's own view (its grants plus its
 person's), which is never more than the person's.
@@ -38,14 +38,14 @@ from datetime import datetime, time, timedelta, timezone
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 import auth
 import models_auth
 import models_graph
 from attention import _norm
 from db import session
-from deps import _visible_node_ids
+from deps import _event_visibility_clauses
 
 router = APIRouter()
 
@@ -60,15 +60,6 @@ def _stats_person_id(principal) -> str | None:
     if principal.is_service:
         return principal.person_user_id or None
     return principal.user_id or None
-
-
-def _event_visibility_clauses(visible_ids: set[str] | None) -> list:
-    """`GET /api/events`'s access rule: every node an event names must be visible."""
-    if visible_ids is None:
-        return []
-    Event = models_graph.GraphEvent
-    return [or_(Event.node_id.is_(None), Event.node_id.in_(visible_ids)),
-            or_(Event.related_node_id.is_(None), Event.related_node_id.in_(visible_ids))]
 
 
 @router.get("/api/me/stats")
@@ -101,8 +92,7 @@ def my_stats() -> JSONResponse:
 
     Event, Node = models_graph.GraphEvent, models_graph.Node
     with session() as s:
-        visible_ids = _visible_node_ids(s)
-        vis = _event_visibility_clauses(visible_ids)
+        vis = _event_visibility_clauses(s)
 
         # --- tasks done per day --------------------------------------------------
         rows = s.execute(
