@@ -536,17 +536,6 @@ PUBLIC_ROUTES = PUBLIC_ROUTES | identity.public_routes()
 import system_handbook  # noqa: E402  (pure data; imports nothing)
 if settings.load_public_docs():
     PUBLIC_ROUTES = PUBLIC_ROUTES | system_handbook.public_paths()
-# ADR 0049 (TASK-1463): the product website's own stylesheet, script and images, ONLY when
-# ATLAS_LANDING=v2; unset or v1, the set above is unchanged and `/` serves today's page. Exact
-# paths, never a prefix: one entry per file in `landing_site.SITE_FILES`, so /site/<anything
-# else> stays gated. Why that is safe to hand a stranger: `routers/landing.py` serves only those
-# files, read from the image, touches no table, reads no principal and answers GET/HEAD only;
-# the page itself makes no request the CSP does not allow (`connect-src 'none'`), reflects no
-# input and names nothing from the running system. A request that PRESENTS a bad credential is
-# still a 401 (step 2 below).
-import landing_site  # noqa: E402  (pure data; imports nothing)
-if settings.load_landing() == "v2":
-    PUBLIC_ROUTES = PUBLIC_ROUTES | landing_site.public_paths()
 
 # --------------------------------------------------------------------------- #
 # Scope requirement for every mutating route (TASK-1085 design, TASK-1086

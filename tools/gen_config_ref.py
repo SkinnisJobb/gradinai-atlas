@@ -181,7 +181,6 @@ SPEC: dict = {
     "ATLAS_SEED": ("core", "enum", lambda: const(DIST, "SEED_PROFILES"), lambda: const(DIST, "DEFAULT_SEED_PROFILE")),
     "ATLAS_LEGACY_V0": ("core", "bool", STRICT_BOOL, lambda: "1" if const(DIST, "DEFAULT_LEGACY_V0") else "0"),
     "ATLAS_PUBLIC_DOCS": ("core", "bool", STRICT_BOOL, lambda: "0"),
-    "ATLAS_LANDING": ("core", "enum", lambda: const(A, "LANDING_VERSIONS"), lambda: const(A, "DEFAULT_LANDING")),
     "ATLAS_SETUP_QUESTIONS_FILE": ("core", "path", None, None),
     "ATLAS_STRICT_API": ("core", "bool", STRICT_BOOL, lambda: "0"),
     "ATLAS_CONFIG_WRITES": ("core", "bool", STRICT_BOOL, lambda: "0"),

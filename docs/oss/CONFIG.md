@@ -10,7 +10,7 @@ audience: operations-security
 Atlas is configured with `ATLAS_*` environment variables. In the OSS install they live in
 `deploy/oss/.env` (copied from `deploy/oss/.env.example`), which compose reads for its own
 `${...}` and passes to atlas-api and atlas-mcp. This page lists every variable the code
-reads (101), grouped by area, and then the ones only the compose file reads.
+reads (100), grouped by area, and then the ones only the compose file reads.
 
 How to read an entry:
 
@@ -31,7 +31,7 @@ How to read an entry:
 
 ## Areas
 
-- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (18)
+- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (17)
 - [Secrets](#secrets) (4)
 - [Sign-in: local accounts, OIDC and OAuth](#sign-in-local-accounts-oidc-and-oauth) (26)
 - [Access control (RBAC)](#access-control-rbac) (4)
@@ -52,7 +52,6 @@ How to read an entry:
 | [`ATLAS_BEARER_HOSTS`](#atlas_bearer_hosts) | - | commented out | no | atlas-api |
 | [`ATLAS_CONFIG_WRITES`](#atlas_config_writes) | `0` | commented out | no | atlas-api |
 | [`ATLAS_INTERNAL_HOSTS`](#atlas_internal_hosts) | - | commented out | no | atlas-api |
-| [`ATLAS_LANDING`](#atlas_landing) | `v1` | commented out | no | atlas-api |
 | [`ATLAS_LEGACY_V0`](#atlas_legacy_v0) | `0` | set | no | atlas-api |
 | [`ATLAS_LOGIN_ORIGINS`](#atlas_login_origins) | - | commented out | no | atlas-api |
 | [`ATLAS_PRIVACY_COMPANY_NOTE`](#atlas_privacy_company_note) | - | commented out | no | atlas-api |
@@ -104,16 +103,6 @@ Set by the compose file for this layout; listed so nobody sets them here by mist
 - **Allowed:** comma-separated values
 - **Default:** not shown for a text setting; see the OSS install's value
 - **OSS install:** not set; `.env.example` shows `atlas-api:9443` commented out
-- **Secret:** no
-- **Read by:** atlas-api
-
-### `ATLAS_LANDING`
-
-Which public landing page "/" shows a visitor who is not signed in: v1 (today's short page) or v2 (the product website, first-party script under a strict Content-Security-Policy, ADR 0049). Unset = v1, and nothing else becomes public. v2 makes the website's own stylesheet, script and images readable without signing in, exact paths only.
-
-- **Allowed:** `v1`, `v2`
-- **Default:** `v1`
-- **OSS install:** not set; `.env.example` shows `v2` commented out
 - **Secret:** no
 - **Read by:** atlas-api
 

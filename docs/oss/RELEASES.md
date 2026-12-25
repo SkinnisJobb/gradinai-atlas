@@ -179,6 +179,13 @@ For maintainers of the repository the install is made from. Nothing creates a ta
 
 Newest first. Each section is what the GitHub release shows for that tag.
 
+## Unreleased
+
+- **Front page:** `/` is now a small page with the name, "Log in" and the privacy notice. The product
+  website has moved out of the install to `site/`, published on its own
+  ([ADR 0006](adr/0006-website-apart.md)).
+- **Settings:** `ATLAS_LANDING` is removed. Where it is still set it is ignored; delete the line.
+
 ## v0.2.0-alpha
 
 A pre-release, the fifth alpha. It adds decisions and a Postgres image without the known

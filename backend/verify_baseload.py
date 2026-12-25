@@ -71,7 +71,7 @@ ALL_DOCS = ({(n["id"], H.doc_path(n["id"], d)): d["content"]
             | {(n["id"], H.doc_path(n["id"], d)): d["content"] for n in BL.NODES for d in n["docs"]})
 ALL_INTENTS = {(i["node_id"], i["slug"], i["kind"], i["statement"]) for i in BL.INTENTS}
 FLAGS = ("ATLAS_SEED", "ATLAS_LEGACY_V0", "ATLAS_RESEED", "ATLAS_RETRIEVAL", "ATLAS_CONFIG_WRITES",
-         "ATLAS_LANDING", "ATLAS_RBAC")
+         "ATLAS_RBAC")
 
 BASE_ENV = {k: v for k, v in os.environ.items() if k not in FLAGS}
 BASE_ENV["ATLAS_DB_URL"] = DB.url
@@ -193,7 +193,7 @@ mods = sorted({getattr(getattr(r, "endpoint", None), "__module__", "") for r in 
                if getattr(r, "path", None) is not None})
 print("MODS " + json.dumps(mods))
 '''
-mods = child_json(ROUTES, "MODS", {"ATLAS_RETRIEVAL": "on", "ATLAS_CONFIG_WRITES": "1", "ATLAS_LANDING": "v2"})
+mods = child_json(ROUTES, "MODS", {"ATLAS_RETRIEVAL": "on", "ATLAS_CONFIG_WRITES": "1"})
 keys = {m[len("routers."):] if m.startswith("routers.") else m for m in mods}
 area_keys = {n["attributes"]["baseload"]["module"] for n in BL.NODES if "module" in n["attributes"]["baseload"]}
 check("the live route table was read", bool(mods), str(mods)[:120])

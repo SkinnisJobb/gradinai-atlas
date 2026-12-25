@@ -3,282 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The public landing page (ADR 0035). Same posture as the auth pages (`_PAGE`
-     in backend/auth.py), and for the same reasons — this is the first thing an anonymous
-     request on the open internet can reach at "/", so it carries, deliberately and
-     permanently:
-       * NO script element of any kind;
-       * NO third-party request — no font, no CDN, no analytics beacon. The only
-         "asset" this page needs is the inline favicon below (a data: URI), so
-         nothing under /assets/ has to become public to serve it;
-       * NO reflected input of any kind — this file is served byte-for-byte via
-         FileResponse (backend/app.py), never templated, never substituted;
-       * NO count of anything in the running system (AGENTS.md: "never write a
-         count a query could answer" — doubly true on a page nobody comes back to
-         fix), and no project, host, IP address, employer system or person named.
-
-     This page IS meant to be indexed — it carries no `noindex`, on purpose: it
-     is the public description of the product, not a credential form.
-
-     House rules that also apply here (AGENTS.md): every font-size is
-     calc(<N>px * var(--ui-scale)); no arrow function, no const/let, no template
-     literal — trivially satisfied by a page with no script at all. -->
-<title>Atlas &middot; a graph for your systems and the work on them</title>
-<meta name="description" content="Atlas holds what a system is made of and the work being done on it in one graph, instead of a wiki next to a ticket tracker. Map what exists, track work against any part of it, and see both at whatever level of detail you need.">
+<!-- The front page of an install: what this is, and the way to sign in. What Atlas is as a
+     product is on its own website (site/), which no install serves (docs/oss/adr/0006).
+     It is the first thing a stranger can reach, so it keeps the posture of the auth pages:
+     no script, no request for anything else (style, drawing and icon are inline), no reflected
+     input (served byte for byte), and nothing about the running system: no count, project, host
+     or person. `noindex`, because a sign-in page is of no use in a search result. -->
+<title>Atlas</title>
+<meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2335699f' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2335699f'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23c1e5ef' stroke='%238f4614'/%3E%3Ccircle cx='17' cy='15' r='8' fill='%23ecd2a0' stroke='%238f4614'/%3E%3Ccircle cx='18' cy='15' r='3.5' fill='%23c80f73'/%3E%3C/svg%3E">
 <style>
-  /*
-    Palette echoes frontend/board.css's custom properties (light/dark pair,
-    --accent, --ink family) but is copied rather than linked — a stylesheet
-    request would be an external request, and this page must make none.
-
-    The CTA colour is new here and deliberate: the owner asked for the Log-in
-    button to read as high-contrast ORANGE against a product that is
-    otherwise very blue (--accent below). #b54708 was chosen and checked
-    against both things it sits next to:
-      - white label text on #b54708            -> 5.43:1  (passes WCAG AA
-        4.5:1 for normal-size text, in EITHER theme, since the button itself
-        does not change colour with the theme)
-      - #b54708 against the light --ground (#eef1f5)  -> 4.79:1
-      - #b54708 against the dark  --ground (#10141a)  -> 3.41:1
-      - #b54708 against the dark  --panel  (#191f27)  -> 3.06:1
-    all >= 3:1, so the button reads as a distinct shape against the bar it
-    sits in as well as carrying a legible label. The hover colour is DARKER
-    than the resting one (not lighter, the more common hover idiom) precisely
-    because lightening it would push the white-label ratio toward AA's
-    4.5:1 floor rather than away from it (checked: a lighter hover measured
-    4.44:1, i.e. FAILING) — darkening moves the same label to 6.81:1 instead.
-  */
   :root {
-    --ground: #eef1f5; --panel: #ffffff; --panel-2: #f7f9fb;
-    --ink: #1b2531; --ink-soft: #56626f; --ink-faint: #8a94a1;
-    --line: #dde2e9; --line-strong: #cbd2dc;
-    --accent: #35699f;
-    --cta: #b54708; --cta-ink: #ffffff; --cta-hover: #9c3d06;
-    --shadow: 0 1px 2px rgba(20,32,48,.04), 0 6px 20px rgba(20,32,48,.06);
-    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Cascadia Mono", Menlo, Consolas, monospace;
-    /* No script on this page to restore a stored --ui-scale, so it is authored
-       at the fixed 1.0 baseline — the same reasoning as the auth pages. */
-    --ui-scale: 1;
+    color-scheme: light dark;
+    --sea: #bfe3ee; --card: #fbfbf2; --ink: #13242e; --soft: #40535e; --edge: #7c5a3c; --line: #a8551b;
+    --h0: #fbfbf2; --h1: #f7efd4; --h2: #f0ddb2; --h3: #e6c68e; --h4: #d9ab6b; --h5: #ca904f;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --ground: #10141a; --panel: #191f27; --panel-2: #151a21;
-      --ink: #e7ebf1; --ink-soft: #9aa5b3; --ink-faint: #6d7783;
-      --line: #29313b; --line-strong: #363f4a;
-      --accent: #6ea0dc;
-      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.32);
+      --sea: #0a171e; --card: #13262f; --ink: #eaf3f5; --soft: #b3c6cd; --edge: #5f7e8a; --line: #e3a06b;
+      --h0: #1b3440; --h1: #264550; --h2: #355760; --h3: #486a6e; --h4: #5f7e7c; --h5: #78928a;
     }
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
   body {
-    margin: 0; background: var(--ground); color: var(--ink);
-    font-family: var(--font-sans); font-size: calc(15px * var(--ui-scale));
-    line-height: 1.6;
+    margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px;
+    background: var(--sea); color: var(--ink);
+    font: 17px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   }
-  a { color: var(--accent); }
-  .skip-link {
-    position: absolute; left: -999px; top: auto;
-    background: var(--panel); color: var(--ink); padding: 8px 14px;
-    border-radius: 8px; border: 1px solid var(--line-strong);
-  }
-  .skip-link:focus { left: 12px; top: 12px; z-index: 10; }
-
-  /* ---------- top bar: brand left, short nav centre, Log in hard right --- */
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; padding: 14px clamp(16px, 4vw, 40px);
-    border-bottom: 1px solid var(--line); background: var(--panel);
-  }
-  .brand {
-    display: flex; align-items: center; gap: 9px; flex: none;
-    font-family: var(--font-mono); font-size: calc(13px * var(--ui-scale));
-    letter-spacing: .08em; text-transform: uppercase; color: var(--ink);
-    font-weight: 700; white-space: nowrap;
-  }
-  .brand .dot {
-    width: 11px; height: 11px; border-radius: 50%; flex: none;
-    background: var(--accent);
-  }
-  .topbar nav {
-    display: flex; gap: 22px; flex-wrap: wrap;
-    font-size: calc(13.5px * var(--ui-scale)); color: var(--ink-soft);
-  }
-  .topbar nav a { text-decoration: none; color: inherit; }
-  .topbar nav a:hover, .topbar nav a:focus-visible { color: var(--ink); }
-  .cta {
-    flex: none; display: inline-block; text-decoration: none;
-    padding: 9px 20px; border-radius: 999px;
-    background: var(--cta); color: var(--cta-ink);
-    font-family: var(--font-sans); font-size: calc(14px * var(--ui-scale));
-    font-weight: 700; letter-spacing: .02em; border: 1px solid var(--cta);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .cta { transition: background-color .15s ease, transform .1s ease; }
-    .cta:hover { transform: translateY(-1px); }
-  }
-  .cta:hover { background: var(--cta-hover); border-color: var(--cta-hover); }
-  .cta:focus-visible {
-    outline: 2px solid var(--ink); outline-offset: 2px;
-  }
-  @media (max-width: 700px) {
-    .topbar nav { display: none; }
-  }
-
-  /* ---------- page body -------------------------------------------------- */
-  .wrap { max-width: min(980px, 92vw); margin: 0 auto; padding: clamp(28px, 6vw, 64px) 0 60px; }
-  .eyebrow {
-    font-family: var(--font-mono); font-size: calc(11.5px * var(--ui-scale));
-    letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 700;
+  .land { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .land path { stroke: var(--line); stroke-opacity: .5; vector-effect: non-scaling-stroke; }
+  .h0 { fill: var(--h0); } .h1 { fill: var(--h1); } .h2 { fill: var(--h2); }
+  .h3 { fill: var(--h3); } .h4 { fill: var(--h4); } .h5 { fill: var(--h5); }
+  main {
+    width: min(100%, 400px); padding: 40px 36px 30px; background: var(--card);
+    border: 1px solid var(--edge); box-shadow: 0 0 0 5px var(--card), 0 0 0 6px var(--edge);
   }
   h1 {
-    margin: 10px 0 0; font-size: clamp(calc(26px * var(--ui-scale)), calc(4.4vw * var(--ui-scale)), calc(42px * var(--ui-scale)));
-    line-height: 1.12; letter-spacing: -.02em; font-weight: 720;
+    margin: 0 0 10px; line-height: 1; font-size: 52px; letter-spacing: -.01em;
+    font-family: "Bahnschrift", "DIN Alternate", "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif;
   }
-  .lede {
-    margin: 16px 0 0; max-width: 62ch; color: var(--ink-soft);
-    font-size: clamp(calc(15px * var(--ui-scale)), calc(1.6vw * var(--ui-scale)), calc(18px * var(--ui-scale)));
+  p { margin: 0; }
+  .go {
+    display: block; margin: 28px 0 24px; padding: 14px; border-radius: 6px; text-align: center;
+    background: #c80f73; color: #fff; font-weight: 600; text-decoration: none;
   }
-  .lede strong { color: var(--ink); font-weight: 650; }
-
-  .features {
-    margin: clamp(36px, 6vw, 56px) 0 0; display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 18px;
-  }
-  .feature {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: var(--shadow); padding: 20px 22px;
-  }
-  .feature h2 {
-    margin: 0 0 8px; font-size: calc(16.5px * var(--ui-scale)); letter-spacing: -.01em;
-  }
-  .feature p {
-    margin: 0; color: var(--ink-soft); font-size: calc(14px * var(--ui-scale));
-  }
-
-  .who {
-    margin: clamp(40px, 6vw, 64px) 0 0; padding: 22px 24px;
-    background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px;
-  }
-  .who h2 { margin: 0 0 8px; font-size: calc(17px * var(--ui-scale)); }
-  .who p { margin: 0; color: var(--ink-soft); font-size: calc(14.5px * var(--ui-scale)); max-width: 68ch; }
-
-  footer {
-    border-top: 1px solid var(--line); margin-top: clamp(40px, 6vw, 64px);
-    padding: clamp(20px, 4vw, 40px) clamp(16px, 4vw, 40px);
-    display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center;
-    color: var(--ink-faint); font-size: calc(12.5px * var(--ui-scale));
-  }
-  footer a { color: var(--ink-soft); }
+  .go:hover { background: #9e0759; }
+  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .small { font-size: 15px; color: var(--soft); }
+  .small a { color: inherit; }
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-<header class="topbar">
-  <div class="brand"><span class="dot" aria-hidden="true"></span>Atlas</div>
-  <nav aria-label="Page sections">
-    <a href="#capabilities">What you can do</a>
-    <a href="#who">Who it's for</a>
-    <a href="/auth/privacy">Privacy</a>
-  </nav>
-  <a class="cta" href="/auth/login">Log in</a>
-</header>
-
-<main id="main" class="wrap">
-  <p class="eyebrow">Project Atlas</p>
-  <h1>One graph for your systems, and everything left to do to them.</h1>
-  <p class="lede">
-    Most teams keep a description of their systems in one place and the list of
-    work against them in another, and the two drift apart within a week.
-    Atlas holds both as <strong>one graph</strong>: what exists, how it's
-    organised, and every open piece of work bound to the part of it that
-    changes &mdash; at whatever level of detail you need, from the whole
-    system down to one small part of it.
-  </p>
-
-  <section id="capabilities" class="features" aria-label="What you can do with Atlas">
-    <article class="feature">
-      <h2>Map what you're actually running</h2>
-      <p>
-        Build a picture of your systems piece by piece, as deep as it needs
-        to go, and keep it as one live structure instead of a document that
-        only describes it. See what's healthy and what needs attention at a
-        glance, or drop into one part and see nothing but what's relevant
-        there.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>Track work against any part of it</h2>
-      <p>
-        File work as epics, stories and tasks, each bound to the part of the
-        system it actually changes. Closing a task updates the story above
-        it, the epic above that, and the system it all belongs to &mdash;
-        automatically, with no second board to keep in sync by hand.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>See only what's yours</h2>
-      <p>
-        A personal view pulled from the same graph everyone else works from:
-        every open item assigned to you, wherever in the system it lives,
-        without having to go looking for it project by project.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>State a purpose once, everywhere it applies</h2>
-      <p>
-        Attach a durable statement of intent, a constraint or a rule to any
-        part of the system, and every piece underneath it inherits it
-        automatically. Say it once at the right level instead of repeating
-        it on every child that needs to know.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>Share what makes sense, keep the rest private</h2>
-      <p>
-        Open a system to everyone you work with, or keep it private and hand
-        out access one person at a time. Access follows the structure, so
-        granting a whole system grants everything inside it in one step.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>Let an agent work the same graph you do</h2>
-      <p>
-        Give an automated agent its own credential instead of sharing yours.
-        It sees exactly what the person behind it is allowed to see &mdash;
-        never more &mdash; and reads and writes through the same interface a
-        person would, so nothing it does happens out of sight.
-      </p>
-    </article>
-    <article class="feature">
-      <h2>Know who changed what, and when</h2>
-      <p>
-        Every change to the graph and every sign-in is recorded, so you can
-        look back at the history of a system or a piece of work without
-        having to ask around for it.
-      </p>
-    </article>
-  </section>
-
-  <section id="who" class="who" aria-label="Who Atlas is for">
-    <h2>Who it's for</h2>
-    <p>
-      Anyone running more than one system who is tired of the description
-      living in one place and the to-do list living in another. Atlas is
-      built for a single person or a small team who want one place that
-      shows both what exists and what's being done about it &mdash; not a
-      wiki next to a ticket tracker, one graph doing both jobs.
-    </p>
-  </section>
+<svg class="land" viewBox="640 0 960 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="h0" d="M113 53q16-5 31-5q14 0 31 8q17 8 29 14q12 7 24 28q12 22 12 45q0 22 0 25q0 2-12 16q-12 14-24 23q-12 9-31 9q-20 0-36-9q-17-9-30-12q-13-3-36-13q-23-10-32-24q-9-14-13-26q-4-12-2-24q2-12 17-24q15-12 35-19q20-6 37-12zM1121 103q17-7 36-14q19-6 43-9q24-2 39 7q14 9 24 22q9 14 33 20q24 6 48 0q24-5 37-7q13-2 29-2q17 0 24 14q6 14 18 36q12 21 24 24q12 3 24-1q12-4 36-4q24 1 36 8q12 6 24 20q12 15 12 25q0 9-7 28q-7 18-12 33q-5 16-17 35q-12 18-12 28q0 9 7 25q8 17 8 41q-1 24-8 42q-7 17-7 28q0 11 7 31q7 19 15 19q8 0 29-5q21-5 21 12q0 17 0 34q0 17-15 24q-14 7-28 19q-13 12-33 13q-20 2-32 16q-12 15-24 26q-12 12-36 17q-24 4-30 20q-7 16-23 28q-17 12-30 22q-13 9-13 16q0 7 1 27q1 19-12 26q-13 7-26 0q-13-7-24-21q-11-15-23-11q-12 4-28 3q-15-2-29-14q-14-12-33-19q-18-8-30-13q-12-4-36-15q-24-11-48-7q-24 4-36 12q-12 8-24 7q-12-2-26-14q-13-11-33-23q-20-12-35-18q-14-7-34-12q-19-6-36-14q-16-7-40-8q-24-1-39-5q-15-3-33-3q-18 0-33 4q-15 5-39 2q-24-2-36-9q-12-6-19-26q-7-19 12-30q19-12 31-17q12-6 36-10q24-4 32-19q7-15 1-39q-6-24 0-48q6-24-2-45q-7-21-12-36q-4-15-4-39q1-24 5-45q4-20 16-26q12-6 26-16q15-9 24-22q10-13 22-34q12-22 24-35q12-13 24-19q12-6 36-1q24 5 36 7q12 2 24 0q12-1 24-15q12-13 35-24q24-10 36-15q13-6 37-6q24 0 41-6zM608 180q13-12 26-13q14-2 26 2q12 4 31 13q19 10 12 25q-7 15-31 23q-24 8-45-3q-21-11-26-23q-6-12 7-24zM279 728q16-8 36-10q21-2 33 1q12 3 36 13q24 10 29 23q6 13 0 25q-5 12-22 24q-17 12-36 24q-19 11-31 12q-12 1-30 0q-18 0-36-6q-18-5-30-20q-12-15-12-25q0-10 12-24q12-14 24-21q12-8 27-16zM1507 790q-5-22 12-29q17-8 41-6q24 1 48 2q24 2 24 18q0 17 0 34q0 18-12 26q-12 9-31 19q-18 10-36 12q-17 3-28-12q-10-14-12-28q-1-13-6-36z"/>
+<path class="h1" d="M96 108q-1-12 11-19q13-8 37-7q24 1 36 8q12 7 19 30q6 24-3 36q-8 12-30 18q-22 5-36 0q-14-6-23-30q-9-24-11-36zM1146 132q18-12 36-14q18-3 30 1q12 3 29 14q17 11 36 20q19 9 31 13q12 4 36 12q24 9 36 13q12 5 29 15q17 10 36 15q19 5 43 5q24 0 48 4q24 3 29 19q5 15 0 34q-5 18-17 31q-12 12-24 18q-12 5-26 16q-13 12-8 24q6 12 12 36q6 24 9 36q2 12 9 36q7 24 8 48q0 24-6 48q-6 24-20 34q-14 10-26 17q-12 7-32 14q-19 7-36 13q-16 6-40 8q-24 2-36 8q-12 7-25 17q-14 9-36 20q-23 10-35 21q-12 10-24 13q-12 3-25 3q-13 0-36-9q-23-9-35-14q-12-4-36-11q-24-6-48-7q-24-1-48-3q-24-2-36-9q-12-7-24-15q-12-8-36-17q-24-9-28-22q-3-13-12-31q-8-18-20-30q-12-12-15-30q-2-18 1-30q3-12-9-22q-13-10-13-16q0-5 12-18q12-13 20-32q7-20-12-27q-20-8-35-12q-15-5-12-25q3-20 10-36q7-16 12-28q6-12 17-29q12-16 24-29q12-13 24-26q12-13 36-15q24-2 48 0q24 2 36-6q12-9 26-18q13-9 36-20q22-11 46-10q24 1 36-2q12-2 30-13zM283 754q20-10 36-12q17-2 29 11q12 12 12 16q0 3-12 23q-12 21-24 23q-12 3-24 2q-12-2-31-13q-19-12-12-26q7-14 26-24z"/>
+<path class="h2" d="M1166 173q14-5 36-12q22-7 45 0q22 7 36 14q13 7 25 12q12 5 35 17q23 12 29 24q7 12 21 24q14 12 30 16q17 4 41 6q24 2 25 20q0 18-12 21q-13 3-21 24q-8 21 0 39q8 18 13 36q4 18 15 30q10 12 16 36q6 24 3 48q-4 24-9 40q-6 15-19 24q-13 8-36 14q-23 7-47 2q-24-4-38-6q-15-2-36-7q-22-6-46-12q-23-7-24-7q0 0-24 12q-23 12-14 36q10 24 0 45q-10 21-22 25q-12 4-28 3q-16-1-36-10q-20-8-44-9q-24-2-48-2q-24 0-48-2q-24-1-36-8q-12-7-24-16q-12-9-24-21q-12-12-20-33q-7-20-14-32q-7-12-5-30q3-18 10-36q6-18 18-30q13-12 11-36q-2-24-12-36q-11-12-30-19q-18-8-32-12q-14-5-12-19q2-13 9-36q6-22 12-34q5-12 27-24q22-12 32-12q10 0 26 7q16 8 40 9q24 2 36-11q12-14 22-33q10-20 24-27q14-7 38-2q24 6 48 1q24-6 38-11zM1056 352q-24-4-36 8q-12 12-24 20q-12 8-12 26q0 17 12 25q12 9 36 16q24 7 36 8q12 2 25 1q13 0 36-3q23-3 35-12q12-10 15-33q3-24-12-32q-15-8-39-11q-24-4-36-7q-12-3-36-6z"/>
+<path class="h3" d="M1165 198q12-6 36-15q23-8 47-2q24 6 36 14q12 9 24 20q12 10 21 30q8 19 13 31q5 12 1 24q-4 12-4 36q-1 24 10 36q11 12 27 20q16 9 28 24q12 16 24 22q12 6 24 12q12 7 22 30q9 24 0 42q-10 17-22 35q-12 19-24 21q-12 2-24-1q-12-3-36-6q-24-4-48-10q-24-6-35-19q-11-14-24-20q-13-7-35 0q-22 6-30 18q-9 12-17 24q-7 12-9 36q-1 24-10 40q-8 17-28 12q-20-4-36-7q-16-4-28 0q-12 4-36 4q-24 1-44 0q-21-1-36-7q-16-6-28-20q-12-13-17-30q-6-16-9-40q-3-24 5-41q9-17 21-27q12-10 36-11q24-1 48 2q24 3 48 1q24-1 48-1q24 1 36 5q12 4 35 2q24-2 32-14q9-12 17-24q8-12 6-36q-2-24-12-36q-11-12-26-16q-16-4-40-11q-24-8-36-12q-12-4-27-13q-15-8-27-20q-12-12-7-24q5-12 27-23q22-11 34-22q12-10 24-18q12-9 25-15zM867 298q4-10 12-16q9-6 21-4q12 2 20 6q8 4 12 16q4 12 4 12q0 0 0 12q0 12 0 12q0 0-12 8q-12 7-24 2q-12-6-14-8q-2-2-12-12q-10-11-11-12q0-2 0-4q1-3 4-12z"/>
+<path class="h4" d="M1156 228q12-12 28-20q16-8 40-11q24-2 40 8q17 11 26 23q8 12 12 36q3 24-5 36q-9 12-29 20q-20 8-42 12q-22 4-26 4q-4 0-26-9q-22-8-34-24q-11-15-4-39q8-24 20-36zM1029 508q21-4 36-8q15-3 37 0q23 4 36 16q13 12 10 36q-3 24-11 40q-9 17-33 18q-24 1-48 2q-24 0-48 1q-24 0-48-5q-24-5-29-18q-4-14-3-38q1-24 16-31q16-8 40-8q24-1 45-5z"/>
+<path class="h5" d="M1197 227q21-11 36-12q15 0 26 12q12 13 18 25q7 12 1 28q-6 16-30 22q-24 7-36 9q-12 2-24-5q-12-7-16-25q-5-17 0-30q4-14 25-24zM993 564q-11-12 2-14q13-3 37-4q24-1 48-8q24-6 24 11q0 18-12 23q-12 4-36 8q-24 3-39 0q-14-4-24-16z"/></svg>
+<main>
+<h1>Atlas</h1>
+<p>The shared map of your systems, and the work on them.</p>
+<a class="go" href="/auth/login">Log in</a>
+<p class="small">Accounts are created by an administrator. <a href="/auth/privacy">How your data is handled</a></p>
 </main>
-
-<footer>
-  <span>Invite-only. Accounts are created by an administrator.</span>
-  <a href="/auth/privacy">How your data is handled</a>
-</footer>
 </body>
 </html>

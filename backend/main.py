@@ -500,11 +500,6 @@ from routers import stats as _r_stats; app.include_router(_r_stats.router)  # no
 # unless ATLAS_PUBLIC_DOCS=1 (auth.py §2). FastAPI's own /docs stays off (docs_url=None above).
 from routers import handbook as _r_handbook  # noqa: E402
 app.include_router(_r_handbook.router)
-# The product website's own files at /site/* (TASK-1463): registered ONLY with ATLAS_LANDING=v2,
-# so under the default (v1) the route table is unchanged and `/` serves today's page.
-if _r_assets.LANDING == "v2":
-    from routers import landing as _r_landing  # noqa: E402
-    app.include_router(_r_landing.router)
 # The configuration panel (STORY-atlas-config-panel): GET /api/config, owner-only. Phase 2's one
 # write route, PUT /api/config/{name}, exists only with ATLAS_CONFIG_WRITES on (default off), read
 # here at import like the feature switches, so a typo stops the boot. Off, no route, no scope

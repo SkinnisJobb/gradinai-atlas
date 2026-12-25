@@ -425,8 +425,8 @@ jobs:
           shopt -s nullglob globstar
           # board v2 (ADR 0043) is a tree, so it is walked recursively; its
           # `*.test.js` files are node --test suites and are checked too.
-          # The product website (TASK-1463, frontend/landing-v2/) has one script, checked too.
-          files=(frontend/*.js frontend/v2/**/*.js frontend/landing-v2/*.js)
+          # The product website (site/) has one script, checked too.
+          files=(frontend/*.js frontend/v2/**/*.js site/*.js)
           if [ ${#files[@]} -eq 0 ]; then
             echo "no frontend modules found — the glob is wrong, or the tree moved" >&2
             exit 1                      # zero files must never read as green
