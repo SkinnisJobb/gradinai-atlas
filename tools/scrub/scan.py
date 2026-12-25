@@ -167,8 +167,12 @@ def load_denylist(path: Path) -> list[Pattern]:
 def load_allowlist(path: Path | None) -> list[AllowRule]:
     if path is None or not path.exists():
         return []
+    return parse_allowlist(path.read_text(encoding="utf-8"))
+
+
+def parse_allowlist(text: str) -> list[AllowRule]:
     rules: list[AllowRule] = []
-    for _, line in _meaningful_lines(path.read_text(encoding="utf-8")):
+    for _, line in _meaningful_lines(text):
         parts = line.split()
         if len(parts) > 2:
             raise ConfigError(f"allowlist rule has more than two fields: {line!r}")

@@ -121,8 +121,12 @@ built. From `deploy/oss/`:
 To go back to building from the checkout, drop `release.yml` from `COMPOSE_FILE` (or the `-f`) and
 run `docker compose up -d --build`. The `ATLAS_IMAGE_*` lines are then read by nothing.
 
-**Rolling back** a release is restoring the backup taken in step 1 with the previous tag's checkout
-and images: the schema step only adds, so a newer schema under older code is not a tested state.
+**Rolling back** to the previous release is its tag, its five `ATLAS_IMAGE_*` lines and the same
+`pull` and `up`, on the same data
+([Operations, "Rolling back to the previous release"](guides/operations.md#rolling-back-to-the-previous-release)).
+Going back further, restore the backup from step 1 instead.
+`scripts/image-status.sh` says whether the running containers are the images `.env` pins
+([Operations](guides/operations.md#which-images-are-running)).
 
 **Tested:** the install smoke's `upgrade` job, on every pull request that runs the smoke. It
 installs the previous release from its published images (that release's `deploy/oss/`,
@@ -131,14 +135,15 @@ people, an agent token and data, takes a backup with `atlas-admin backup run`, t
 new checkout built from source on the same `.env`, `secrets/` and volumes, with `release.yml`
 dropped from `COMPOSE_FILE`. It checks the schema step, every table's row count against the
 count before the backup, a dry-run restore of the old backup with the new backup image, the
-collation check, and that the old passwords, agent token and data still work. The previous
+collation check, and that the old passwords, agent token and data still work. Then it starts the
+previous release again on that database and checks sign-in, a read and a write. The previous
 release is the newest published release of this repository (pre-releases included, drafts
 never), not the newest tag: its tree is fetched at that tag, its `release-images.env` read from
 that release, and its public images pulled with no registry login. The repository variables
 `UPGRADE_FROM_REPO` and `UPGRADE_FROM_TAG` change the repository (a fork pointing at the one it
 follows) or pin a release. With no published release the job is skipped. *Untested:* upgrading from one
-released image set to the next (step 4 with a newer `release-images.env`) and rolling back;
-rehearse those on a copy first.
+released image set to the next (step 4 with a newer `release-images.env`); rehearse that on a copy
+first.
 
 ## Cutting a release
 
@@ -173,6 +178,83 @@ For maintainers of the repository the install is made from. Nothing creates a ta
 ## Release notes
 
 Newest first. Each section is what the GitHub release shows for that tag.
+
+## v0.1.0-alpha
+
+A pre-release, the fourth alpha, and the first MINOR one: it adds settings, all optional, and changes
+some behaviour. There is no schema change. The upgrade is backup, checkout, pull or rebuild, `up`. An
+install with `ATLAS_RBAC=projects` runs one query first, see **Before upgrading**.
+
+- **Board, graph view:** the graph opens on the projects alone, each with the number of nodes inside
+  it. A click opens one, and "Roots" goes back. Short labels say what tells nodes apart (`backend` and
+  `gateway`, not `Atlas·2` and `Atlas·5`). The "Open work as nodes" toggle is gone; the work board
+  shows the work. A saved view keeps its levels. An old link with `steps` and no focus opens on the
+  projects alone.
+- **Board:** a node or work item can be deleted from the panel, after a confirmation. A work item's
+  binding can be changed in one step.
+- **Board, prose:** descriptions, documents and comments are markdown only. Raw HTML such as
+  `<details>` is shown as text; `<br>`, `<sub>`, `<sup>` and `<kbd>` still work, and so do diagrams.
+- **Access, with `ATLAS_RBAC=projects`:** an agent linked to a person has that person's current role
+  on each project, never more. An edit cannot leave a node in a project nobody holds a role on
+  (`409 would_be_unreachable`).
+- **Access, every install:** a node's links and the warnings in `/api/health` name only what the caller
+  may see. An agent that is not an owner's admin-scoped one sees only its own tokens in
+  `token_warnings`, which matters to a monitor that reads that field. Refusals and warnings no longer
+  depend on nodes the caller cannot see, except that an id or ADR prefix in use is still refused.
+- **Sign-in:** 100 failed passwords in a row pause password sign-in for that name for 12 hours. They no
+  longer disable the account. `atlas-admin user unlock <name>` ends the pause. An account the earlier
+  rule disabled stays disabled until `user enable`.
+- **API:** a request body over 16 MiB is refused with `413`. The id of a deleted node cannot be used
+  again (`409`). `contains` cannot form a loop (`409 contains_cycle`). A node with several parents has
+  its children listed once in the outline and the tree. `replace_binding` changes a work item's binding
+  in one request.
+- **MCP:** any id reaches the node it names, whatever characters it holds. `atlas_node_write` refuses an
+  id that contains `/`.
+- **Audit:** with `ATLAS_AUDIT_READS` on, every route that serves node content is recorded, so expect
+  more rows.
+- **The browser policy comes from Atlas too:** `atlas-api` sends the board's Content-Security-Policy
+  itself. Behind a proxy of your own, inline scripts the proxy adds to `/board` no longer run.
+- **Operations:** an install can keep its settings, secrets and extra Caddy sites outside the checkout,
+  and run on another port than 443 ([Operations, section 11](guides/operations.md#11-settings-in-a-directory-of-your-own)).
+  `scripts/image-status.sh` compares the running containers with the pinned images. Going back to the
+  previous release on the same data is now tested
+  ([Operations, section 3](guides/operations.md#rolling-back-to-the-previous-release)).
+- **OpenShift install:** a new step-by-step guide for upgrades, `deploy/openshift/UPGRADE.md`. The base
+  and the example overlay name the `-ubi` images of `v0.0.3-alpha`; put this release's in your overlay.
+- **Self seed:** the built-in profile is rewritten and has the sign-off procedure `atlas_save_work`
+  points to. It is only loaded into an empty database.
+- **Contributing:** `tools/scrub/outgoing.py install` turns on a check of what a `git push` would
+  publish.
+- **Security patches:** new base images for every image, Go 1.27.5 for the OpenShift TLS image, and
+  `golang.org/x/net` 0.64.0 and `klauspost/compress` 1.20.2 in both Caddy builds. Fourteen findings in
+  three non-OpenShift images, for which no fixed stable image exists yet, are accepted until 2027-01-10
+  (`tools/ci/sca-accepted.json`).
+- **Settings:** new, all optional: `ATLAS_PRIVACY_CONTROLLER`, `ATLAS_PRIVACY_COMPANY_NOTE`,
+  `ATLAS_PASSWORD_CONTEXT_WORDS`, `ATLAS_ENV_FILE`, `ATLAS_SECRETS_DIR`, `ATLAS_CADDY_SITES_DIR`. None
+  is removed.
+- **Before upgrading, with `ATLAS_RBAC=projects`:** a linked agent that was given a role directly loses
+  it if its person does not hold that role. This lists the rows to check; give the role to the person
+  instead:
+
+  ```sql
+  SELECT a.subject AS agent, p.subject AS person, p.role AS person_role, 'binding ' || b.role AS via, b.project_id AS node
+    FROM project_role_binding b
+    JOIN auth_user a ON a.id = b.principal_id AND b.principal_kind = 'user' AND a.is_service
+    LEFT JOIN auth_user p ON p.id = a.person_user_id
+   WHERE a.person_user_id IS NOT NULL
+  UNION ALL
+  SELECT a.subject, p.subject, p.role, 'grant', g.node_id
+    FROM node_grant g
+    JOIN auth_user a ON a.id = g.user_id AND a.is_service
+    LEFT JOIN auth_user p ON p.id = a.person_user_id
+   WHERE a.person_user_id IS NOT NULL
+   ORDER BY 1, 5;
+  ```
+
+- **Before upgrading, with a port in `ATLAS_PUBLIC_URL`:** the health check now uses that port, so
+  `ATLAS_LOGIN_ORIGINS`, if you set it, must name the host with the port.
+- **Postgres image:** changed (new base image, still PostgreSQL 16). Run the collation check in
+  [INSTALL section 10](INSTALL.md#10-upgrading).
 
 ## v0.0.3-alpha
 

@@ -2,18 +2,21 @@
 // views/graph/graph.js — the graph pane (EPIC-atlas-nodeview).
 //
 // It reads and writes only the store:
-// - It READS focus, steps, links, rel, work, selected, hover and stars.
+// - It READS focus, steps, rootSteps, links, rel, work, selected, hover and stars.
 // - It WRITES focus (double-click, Enter, a crumb), selected and scope (a
-//   click) and hover (the pointer).
+//   click), hover (the pointer) and shorts (the short labels it draws).
+//
+// With nothing focused and `rootSteps` 0 it draws the OPENING VIEW: the roots and
+// starred nodes alone, each with a count of what it contains. Choosing one focuses it.
 // The work board and the panel react to those writes; this file never calls
 // them. Layout and label placement are pure modules (layout.js, labels.js) with
 // tests. This file is the DOM and d3 wiring around them.
 //
 // d3 is the vendored global (`/assets/d3.min.js`).
 
-import { focusSearch, rootsSearch, ANCHOR, collapseSeen, pruneTypes, isHub, workCounts, containsParents, allContainers } from "../../core/graph-model.js";
+import { focusSearch, rootsSearch, ANCHOR, collapseSeen, pruneTypes, isHub, workCounts, worldDesc, containsParents, allContainers } from "../../core/graph-model.js";
 import { uniqueShorts } from "../../core/shortlabel.js";
-import { radialTree, radiusOf, pathLayout, linkPath, relPath, fitTransform, MAX_STEPS } from "./layout.js";
+import { radialTree, gridLayout, radiusOf, pathLayout, linkPath, relPath, fitTransform, MAX_STEPS } from "./layout.js";
 import { fetchJSON } from "../../core/api.js";
 import { placeLabels, lodOf } from "./labels.js";
 import { drawGlyph } from "./glyph.js";
@@ -42,9 +45,12 @@ export function mountGraph(pane, store, ix, chrome) {
   // The graph is fixed for the life of the page, so work counts are computed once per node.
   const wcMemo = new Map();
   const wc = (/** @type {string} */ id) => { if (!wcMemo.has(id)) wcMemo.set(id, workCounts(ix, id)); return wcMemo.get(id); };
+  /** How many nodes this one contains, at every level. @type {Map<string, number>} */
+  const insideMemo = new Map();
+  const inside = (/** @type {string} */ id) => { let n = insideMemo.get(id); if (n === undefined) insideMemo.set(id, n = worldDesc(ix, id).size - 1); return n; };
 
   pane.replaceChildren();
-  const svgNode = /** @type {SVGSVGElement} */ (svgEl("svg", { class: "graph", role: "img", "aria-label": "Graph of Atlas nodes" }));
+  const svgNode = /** @type {SVGSVGElement} */ (svgEl("svg", { class: "graph", role: "group", "aria-label": "Graph of Atlas nodes" }));
   pane.append(svgNode, legend(), el("div", "graph-status", ""));
   const statusEl = /** @type {HTMLElement} */ (pane.querySelector(".graph-status"));
   const svg = d3.select(svgNode);
@@ -55,7 +61,8 @@ export function mountGraph(pane, store, ix, chrome) {
   pane.append(banner);
   /** @type {any} the /api/graph/path answer for store.path, once it arrives */
   let pathRes = null;
-  const gLabel = svg.append("g").attr("class", "labels");
+  // Hidden from screen readers: each node's own aria-label already says its full name.
+  const gLabel = svg.append("g").attr("class", "labels").attr("aria-hidden", "true");
   const measureCtx = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
   const fontFamily = getComputedStyle(document.body).fontFamily;
 
@@ -81,12 +88,20 @@ export function mountGraph(pane, store, ix, chrome) {
     .on("end", () => { clearTimeout(labelTimer); labelTimer = window.setTimeout(labelPass, 60); });
   svg.call(zoom).on("dblclick.zoom", null);
 
+  /** Nothing (that exists) is focused, so the steps count from the roots. */
+  const atRoots = () => { const f = /** @type {string|null} */ (store.get().focus); return !f || !ix.byId.has(f); };
+  /** The room the opening view has: the pane without the strip above and the legend below. */
+  function openArea() {
+    const r = pane.getBoundingClientRect(), leg = /** @type {HTMLElement|null} */ (pane.querySelector(".graph-legend"));
+    const top = 44, bottom = leg && leg.offsetHeight ? leg.offsetHeight + 20 : 12;
+    return { w: Math.max(1, r.width), h: Math.max(1, r.height - top - bottom), top };
+  }
+
   // ---------------------------------------------------------------- controls
   const steps = /** @type {HTMLInputElement} */ (el("input"));
   Object.assign(steps, { type: "range", min: "1", max: String(MAX_STEPS), step: "1", id: "steps" });
-  steps.setAttribute("aria-label", "Steps away from the focus");
   const stepsVal = el("span", "steps-val");
-  steps.addEventListener("input", () => store.set({ steps: Number(steps.value) }));
+  steps.addEventListener("input", () => store.set({ [atRoots() ? "rootSteps" : "steps"]: Number(steps.value) }));
   /** @param {string} label @param {Array<[string,string,string]>} opts @param {string} key */
   const seg = (label, opts, key) => {
     const g = el("div", "seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", label);
@@ -96,9 +111,6 @@ export function mountGraph(pane, store, ix, chrome) {
     }
     return g;
   };
-  const work = /** @type {HTMLInputElement} */ (el("input")); work.type = "checkbox"; work.id = "openWork";
-  work.addEventListener("change", () => store.set({ work: work.checked }));
-  const workLabel = el("label", "chk"); workLabel.append(work, " Open work as nodes");
   const group = (/** @type {string} */ name, /** @type {Node[]} */ ...kids) => { const g = el("div", "group"); g.append(el("span", "eyebrow", name), ...kids); return g; };
   // The type filter: a menu of the types around the focus. Unticking one hides
   // those nodes, keeping any that lead to a node still shown (pruneTypes).
@@ -187,17 +199,18 @@ export function mountGraph(pane, store, ix, chrome) {
     group("Steps", steps, stepsVal),
     group("Step along", seg("Which links count as a step", [["contains", "Structure", "Steps follow what contains what"], ["all", "All links", "Steps follow every link, stopping at hubs"]], "links")),
     group("Relations", seg("When to draw the other links", [["hover", "On hover", "Only for the node you hover or select"], ["all", "Always", "Every relation between drawn nodes"]], "rel")),
-    workLabel,
     types,
     button("Fit", () => { fit(true); window.setTimeout(labelPass, DUR + 40); }),
   );
   function syncControls() {
     const s = store.get();
-    // The slider runs from 1 to as deep as the graph goes below what is chosen (MAX_STEPS when that is not known).
-    const top = current && current.maxSteps ? current.maxSteps : MAX_STEPS, shown = current && current.k ? current.k : Number(s.steps);
-    steps.max = String(top); steps.value = String(shown); stepsVal.textContent = String(shown);
-    steps.title = `1 to ${top} steps: as deep as it goes from here`;
-    work.checked = !!s.work;
+    // The slider runs to as deep as the graph goes below what is chosen (MAX_STEPS when that is
+    // not known): from 1 below a focus, from 0, the roots alone, with nothing focused.
+    const open = atRoots(), low = open ? 0 : 1;
+    const top = current?.maxSteps ?? MAX_STEPS, shown = current?.k ?? Number(open ? s.rootSteps : s.steps);
+    steps.min = String(low); steps.max = String(top); steps.value = String(shown); stepsVal.textContent = String(shown);
+    steps.title = `${low} to ${top} steps: as deep as it goes from here`;
+    steps.setAttribute("aria-label", open ? "Steps below the roots" : "Steps away from the focus");
     for (const b of chrome.tools.querySelectorAll("[data-key]")) {
       const k = /** @type {HTMLElement} */ (b).dataset.key;
       b.setAttribute("aria-pressed", String(s[/** @type {string} */ (k)] === /** @type {HTMLElement} */ (b).dataset.v));
@@ -218,7 +231,7 @@ export function mountGraph(pane, store, ix, chrome) {
     // further out take no room, so moving the slider re-spaces the graph.
     const opts = { links: /** @type {"contains"|"all"} */ (s.links), work: !!s.work };
     const hidden = new Set(/** @type {string[]} */ (s.hideTypes || []));
-    const isRoots = !s.focus || !ix.byId.has(/** @type {string} */ (s.focus));
+    const isRoots = atRoots();
     const seeds = isRoots ? [...ix.roots, ...stars.filter((id) => ix.byId.has(id) && !ix.roots.includes(id))] : [];
     const centre = isRoots ? ANCHOR : /** @type {string} */ (s.focus);
     const collapsed = new Set(/** @type {string[]} */ (s.collapsed || []));
@@ -237,8 +250,12 @@ export function mountGraph(pane, store, ix, chrome) {
       searchKey = skey;
     }
     // The chosen step count, held to what exists here; the store keeps the wish for a deeper node.
-    const maxSteps = Math.max(1, deepest);
-    const k = Math.max(1, Math.min(Number(s.steps) || 2, maxSteps));
+    const low = isRoots ? 0 : 1, maxSteps = Math.max(low, deepest);
+    const k = Math.max(low, Math.min(isRoots ? Number(s.rootSteps) || 0 : Number(s.steps) || 2, maxSteps));
+    if (isRoots && k === 0) {
+      const area = openArea(), G = gridLayout([...pruned.keys()].filter((id) => /** @type {any} */ (pruned.get(id)).depth === 1), area.w, area.h);
+      return { nodes: G.all, radii: [], overview: true, closed: true, cols: G.cols, gridK: G.k, seeds, pos: new Map(G.all.map((p) => [p.id, p])), opts, collapsed, k, maxSteps };
+    }
     const key = skey + "|" + k;
     if (key !== cachedKey) {
       const lim = isRoots ? k + 1 : k;
@@ -283,6 +300,7 @@ export function mountGraph(pane, store, ix, chrome) {
     const onWayUp = (/** @type {string} */ id) => id === L.focus || current.upstream.has(id);
     const line = (/** @type {any} */ l) => { const a = L.pos.get(l.s), b = L.pos.get(l.d); return L.hops ? `M${a.x},${a.y}L${b.x},${b.y}` : linkPath(a, b); };
     current.shorts = uniqueShorts(L.nodes.map((n) => ({ ...(/** @type {any} */ (ix.byId.get(n.id))), parent: n.parent })));
+    store.set({ shorts: current.shorts });
     gLabel.selectAll("g").remove();
 
     const guides = gGuide.selectAll("circle").data(L.radii.slice(1));
@@ -319,7 +337,11 @@ export function mountGraph(pane, store, ix, chrome) {
       .on("keydown", (/** @type {KeyboardEvent} */ e, /** @type {any} */ n) => {
         if (e.key === "Enter") { e.preventDefault(); store.get().focus ? focusOn(n.id) : activate(n.id); }
         else if (e.key === " ") { e.preventDefault(); select(n.id); }
-        else if (e.key === "-" || e.key === "+") { e.preventDefault(); toggleCollapse(n.id); }
+        else if (e.key === "-" || e.key === "+") {
+          e.preventDefault();
+          // Nothing below a root is drawn in the opening view, so there is only opening it.
+          if (!current.closed) toggleCollapse(n.id); else if (e.key === "+") activate(n.id);
+        }
       })
       .on("mouseenter", (/** @type {any} */ _e, /** @type {any} */ n) => store.set({ hover: n.id, hoverFrom: "graph" }))
       .on("mouseleave", () => store.set({ hover: null, hoverFrom: null }));
@@ -337,7 +359,7 @@ export function mountGraph(pane, store, ix, chrome) {
       });
       // "−" collapses what hangs below; "+" brings it back. Top right; the badge moves to top left for it.
       const shut = !!L.collapsed?.has(n.id);
-      if (!L.hops && (shut || L.kids?.has(n.id))) {
+      if (!L.hops && !L.closed && (shut || L.kids?.has(n.id))) {
         const tr = Math.max(5, n.rr * 0.4), t = svgEl("g", { class: "tog" + (shut ? " on" : ""), transform: `translate(${n.rr * 0.8},${-n.rr * 0.8})`, role: "button" });
         t.setAttribute("aria-label", shut ? "Expand" : "Collapse");
         const tt = svgEl("title"); tt.textContent = shut ? "Expand: show what is below" : "Collapse: hide what is below";
@@ -349,8 +371,9 @@ export function mountGraph(pane, store, ix, chrome) {
         this.appendChild(t);
       }
     });
-    all.attr("class", (/** @type {any} */ n) => "node" + (n.id === focus ? " focus" : "") + (n.id === store.get().selected ? " selected" : ""))
-      .attr("aria-label", (/** @type {any} */ n) => { const b = ix.byId.get(n.id); return `${b?.type}, ${b?.name}`; });
+    const sel = drawnSelection();
+    all.attr("class", (/** @type {any} */ n) => "node" + (n.id === focus ? " focus" : "") + (n.id === sel ? " selected" : ""))
+      .attr("aria-label", (/** @type {any} */ n) => { const b = ix.byId.get(n.id), below = L.closed ? insideText(n.id) : ""; return `${b?.type}, ${b?.name}${below ? ", " + below : ""}`; });
     all.select("title").text((/** @type {any} */ n) => tip(n.id));
     all.transition().duration(DUR).style("opacity", null).attr("transform", (/** @type {any} */ n) => `translate(${n.x},${n.y})`);
 
@@ -361,10 +384,19 @@ export function mountGraph(pane, store, ix, chrome) {
     paintBanner();
   }
 
+  /** What a closed root holds, in words. @param {string} id */
+  function insideText(id) { const n = inside(id); return n ? `${n} ${n === 1 ? "node" : "nodes"} inside` : ""; }
+  /** The selected node; in the opening view, the drawn node it sits in. */
+  function drawnSelection() {
+    const sel = /** @type {string|null} */ (store.get().selected);
+    return current && current.closed ? nearestDrawn(sel) : sel;
+  }
+
   /** @param {string} id */
   function tip(id) {
     const b = ix.byId.get(id); if (!b) return id;
     const c = wc(id), bits = [`${b.name} · ${b.type}`];
+    if (current && current.closed && inside(id)) bits.push(insideText(id));
     if (c.count) bits.push(`${c.count} workitems · ${Math.round(c.completion * 100)}% done${c.active ? ` · ${c.active} active` : ""}${c.blocked ? ` · ${c.blocked} blocked` : ""}`);
     if (b.attentionCount) bits.push(`${b.attentionCount} need attention`);
     if (b.intentCount) bits.push(`${b.intentCount} intents`);
@@ -375,7 +407,9 @@ export function mountGraph(pane, store, ix, chrome) {
   function fit(/** @type {boolean} */ animate) {
     if (!current) return;
     const r = pane.getBoundingClientRect();
-    const t = fitTransform(current.nodes, r.width, r.height);
+    const area = openArea();
+    // The nodes sit a little above the middle of their cells: name and count hang below.
+    const t = current.closed ? { k: current.gridK, x: r.width / 2, y: area.top + area.h / 2 - 16 } : fitTransform(current.nodes, r.width, r.height);
     current.fitK = t.k;
     (animate ? svg.transition().duration(DUR) : svg).call(zoom.transform, d3.zoomIdentity.translate(t.x, t.y).scale(t.k));
   }
@@ -389,14 +423,14 @@ export function mountGraph(pane, store, ix, chrome) {
       const c = this.classList; c.remove("lod1", "lod2", "lod3"); c.add("lod" + lodOf(n.rr * t.k));
     });
     // With nothing focused, every root is named; what hangs below them earns a label by size, like any ring.
-    const vip = new Set([s.focus, s.selected, s.hover, ...(current.seeds || [])].filter(Boolean).map(String));
+    const vip = new Set([s.focus, s.selected, s.hover, ...(current.closed ? [] : current.seeds || [])].filter(Boolean).map(String));
     const stars = new Set(/** @type {string[]} */ (s.stars || []));
     const star = (/** @type {string} */ id) => (stars.has(id) ? "★ " : "");
     const placed = placeLabels(current.nodes, t, {
-      width: r.width, height: r.height, vip, focus: /** @type {string|null} */ (s.focus), overview: false,
+      width: r.width, height: r.height, vip, focus: /** @type {string|null} */ (s.focus), overview: !!current.closed,
       full: (id) => { const nm = ix.byId.get(id)?.name || id; return star(id) + (nm.length > 36 ? nm.slice(0, 35) + "…" : nm); },
       short: (id) => star(id) + (current.shorts.get(id) || id),
-      work: (id) => { const c = wc(id); return c.count ? `${c.count} ${c.count === 1 ? "item" : "items"} · ${Math.round(c.completion * 100)}%${c.active ? ` · ${c.active} active` : ""}${c.blocked ? ` · ${c.blocked} blocked` : ""}` : null; },
+      work: (id) => { const c = wc(id), below = current.closed ? insideText(id) : ""; if (below) return below + (c.count ? ` · ${c.count} ${c.count === 1 ? "item" : "items"}` : ""); return c.count ? `${c.count} ${c.count === 1 ? "item" : "items"} · ${Math.round(c.completion * 100)}%${c.active ? ` · ${c.active} active` : ""}${c.blocked ? ` · ${c.blocked} blocked` : ""}` : null; },
       // Label fonts are `calc(<N>px * var(--ui-scale))`, so measure at the scaled size.
       measure: (text, size, weight) => { measureCtx.font = `${weight} ${size * scale}px ${fontFamily}`; return measureCtx.measureText(text).width; },
       scale,
@@ -464,18 +498,23 @@ export function mountGraph(pane, store, ix, chrome) {
 
   // ---------------------------------------------------------------- navigation
   /** @param {string} id */
-  function activate(id) { if (!store.get().focus) focusOn(id); else select(id); }
+  function activate(id) {
+    if (store.get().focus) { select(id); return; }
+    // Opening a root that was collapsed before would show it alone.
+    const c = /** @type {string[]} */ (store.get().collapsed || []);
+    focusOn(id, current && current.closed && c.includes(id) ? { collapsed: c.filter((x) => x !== id) } : {});
+  }
   /** @param {string} id */
   function select(id) {
     const n = ix.byId.get(id);
     store.set({ selected: id, ...(n && !n.isWork ? { scope: id } : {}) });
   }
-  /** @param {string} id */
-  function focusOn(id) {
+  /** @param {string} id @param {Record<string, unknown>} [more]  set in the same step */
+  function focusOn(id, more = {}) {
     if (store.get().path) store.set({ path: null });
     const at = crumbs.indexOf(id);
     crumbs = at >= 0 ? crumbs.slice(0, at + 1) : [...crumbs, id];
-    store.set({ focus: id, selected: id, scope: id });
+    store.set({ focus: id, selected: id, scope: id, ...more });
   }
   // ---------------------------------------------------------------- path mode
   function loadPath() {
@@ -520,23 +559,28 @@ export function mountGraph(pane, store, ix, chrome) {
       if (cur) { b.setAttribute("aria-current", "true"); b.disabled = true; }
       chrome.crumbs.append(b);
     };
-    add("Roots", !s.focus, () => { crumbs = []; store.set({ focus: null, selected: null, scope: null }); });
+    add("Roots", !s.focus, () => { crumbs = []; store.set({ focus: null, selected: null, scope: null, rootSteps: 0 }); });
     if (s.focus) crumbs.forEach((id, i) => add(ix.byId.get(id)?.name || id, i === crumbs.length - 1, () => focusOn(id)));
   }
 
   // ---------------------------------------------------------------- wiring
-  store.subscribe(["focus", "steps", "links", "work", "stars", "hideTypes", "collapsed"], render);
+  store.subscribe(["focus", "steps", "rootSteps", "links", "work", "stars", "hideTypes", "collapsed"], render);
   store.subscribe(["views"], syncViews);
-  store.subscribe(["rev"], () => { wcMemo.clear(); cachedKey = ""; searchKey = ""; render(); });
+  store.subscribe(["rev"], () => { wcMemo.clear(); insideMemo.clear(); cachedKey = ""; searchKey = ""; render(); });
   store.subscribe(["path"], loadPath);
   store.subscribe(["rel"], () => { applyRelations(); syncControls(); });
   store.subscribe(["selected"], () => {
-    gNode.selectAll("g.node").classed("selected", (/** @type {any} */ n) => n.id === store.get().selected);
+    const sel = drawnSelection();
+    gNode.selectAll("g.node").classed("selected", (/** @type {any} */ n) => n.id === sel);
     applyRelations(); clearTimeout(labelTimer); labelTimer = window.setTimeout(labelPass, 30);
   });
   store.subscribe(["hover"], highlight);
   store.subscribe(["uiScale"], () => { clearTimeout(labelTimer); labelTimer = window.setTimeout(labelPass, 30); });
-  new ResizeObserver(() => { fit(false); clearTimeout(labelTimer); labelTimer = window.setTimeout(labelPass, 60); }).observe(pane);
+  new ResizeObserver(() => {
+    // The opening view's rows follow the pane's shape.
+    if (current && current.closed) { render(); return; }
+    fit(false); clearTimeout(labelTimer); labelTimer = window.setTimeout(labelPass, 60);
+  }).observe(pane);
   // A focus this graph does not hold (a stale or mistyped `?focus=`, a node
   // since removed) would draw the roots while clicks only select: drop it.
   const f0 = /** @type {string|null} */ (store.get().focus);

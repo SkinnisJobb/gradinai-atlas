@@ -55,3 +55,17 @@ test("a node with work gets a second line only when there is room to read it", (
   assert.equal(far.work, null);
   assert.equal(near.work, "12 items · 40%");
 });
+
+test("a label the side of the pane would cut goes where it fits whole", () => {
+  const at = (x) => placeLabels([{ id: "a-long-enough-name", x, y: 0, rr: 8, depth: 2 }], T, base())[0];
+  assert.equal(at(0).side, 0, "below, in the middle of the pane");
+  assert.equal(at(-490).side, 1, "to the right, at the left edge");
+  assert.equal(at(490).side, 2, "to the left, at the right edge");
+});
+
+test("in an overview small nodes try their full name, and none is drawn over another", () => {
+  const far = placeLabels([{ id: "a", x: 0, y: 0, rr: 8, depth: 1 }], T, base({ overview: true }));
+  assert.equal(far[0].tier, "full");
+  const heap = Array.from({ length: 30 }, (_, i) => ({ id: "n" + i, x: 0, y: 0, rr: 12, depth: 1 }));
+  assert.ok(placeLabels(heap, T, base({ overview: true })).length < heap.length);
+});

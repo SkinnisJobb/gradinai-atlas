@@ -458,7 +458,8 @@ def ensure_edge_types(s: Session) -> None:
     s.flush()
 
 
-def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[dict]:
+def edge_type_warnings(s: Session, visible_ids: set[str] | None = None,
+                       loop_ids: set[str] | None = None) -> list[dict]:
     """Drift between the `edge_type` registry and what `edge` actually holds.
 
     Shaped like `name_register_warnings`/`auth.token_warnings`: a list that is
@@ -496,14 +497,18 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
         this finds one written before that. Carries the edge ids of one loop.
 
     `visible_ids` is a caller's `deps._visible_node_ids` (None = unrestricted).
-    It picks the EXAMPLE only: both ends must be in it, and with no such edge
-    `example_edge` is null. The drift itself is about the registry, so it is
-    reported either way.
+    Only edges with both ends in it are looked at, for the counts as for the
+    example. `declared_active_zero_rows` is then left out: a caller who sees part
+    of the graph cannot be told a type is unused in all of it. `loop_ids` is the
+    same for `contains_cycle` alone.
     """
+    def seen(q, ids=visible_ids):
+        return q if ids is None else q.where(Edge.src.in_(ids), Edge.dst.in_(ids))
+
     out: list[dict] = []
     declared = {et.id: et for et in s.scalars(select(EdgeType)).all()}
     counts = {edge_type: count for edge_type, count in
-              s.execute(select(Edge.edge_type, func.count()).group_by(Edge.edge_type)).all()}
+              s.execute(seen(select(Edge.edge_type, func.count())).group_by(Edge.edge_type)).all()}
 
     for edge_type in sorted(set(counts) - set(declared)):
         out.append({
@@ -515,7 +520,7 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
     for type_id in sorted(declared):
         et = declared[type_id]
         count = counts.get(type_id, 0)
-        if et.status == "active" and count == 0:
+        if et.status == "active" and count == 0 and visible_ids is None:
             out.append({"edge_type": type_id, "reason": "declared_active_zero_rows"})
         elif et.status == "dead" and count > 0:
             out.append({
@@ -534,13 +539,13 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
     # flag any combination a declared type's `pairs` does not list.
     SrcNode, DstNode = aliased(Node), aliased(Node)
     SrcType, DstType = aliased(NodeType), aliased(NodeType)
-    pair_counts = s.execute(
+    pair_counts = s.execute(seen(
         select(Edge.edge_type, SrcType.family, DstType.family, func.count())
         .select_from(Edge)
         .join(SrcNode, SrcNode.id == Edge.src)
         .join(SrcType, SrcType.id == SrcNode.type)
         .join(DstNode, DstNode.id == Edge.dst)
-        .join(DstType, DstType.id == DstNode.type)
+        .join(DstType, DstType.id == DstNode.type))
         .group_by(Edge.edge_type, SrcType.family, DstType.family)
         .order_by(Edge.edge_type, SrcType.family, DstType.family)
     ).all()
@@ -563,9 +568,7 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
             .order_by(Edge.id)
             .limit(1)
         )
-        if visible_ids is not None:
-            example_q = example_q.where(Edge.src.in_(visible_ids), Edge.dst.in_(visible_ids))
-        example = s.execute(example_q).first()
+        example = s.execute(seen(example_q)).first()
         out.append({
             "edge_type": edge_type,
             "reason": "pair_not_declared",
@@ -583,17 +586,20 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None) -> list[
                 "data actually holds."
             ),
         })
-    out.extend(_contains_cycle_warning(s))
+    out.extend(_contains_cycle_warning(s, loop_ids))
     return out
 
 
-def _contains_cycle_warning(s: Session) -> list[dict]:
-    """`edge_type_warnings`' `contains_cycle`: [] or one entry. Edge ids and a count, no node
-    ids: every signed-in account reads `/api/health`, and not every one may see these nodes."""
+def _contains_cycle_warning(s: Session, loop_ids: set[str] | None) -> list[dict]:
+    """`edge_type_warnings`' `contains_cycle`: [] or one entry, over the edges between
+    `loop_ids` (None = all). Edge ids and a count, no node ids: the owner who repairs the
+    loop may not be able to see its nodes."""
     parents: dict[str, dict[str, int]] = {}   # child -> {parent: edge id}
     kids: dict[str, set[str]] = {}
-    for eid, src, dst in s.execute(select(Edge.id, Edge.src, Edge.dst).where(
-            Edge.edge_type == "contains").order_by(Edge.id)).all():
+    q = select(Edge.id, Edge.src, Edge.dst).where(Edge.edge_type == "contains")
+    if loop_ids is not None:
+        q = q.where(Edge.src.in_(loop_ids), Edge.dst.in_(loop_ids))
+    for eid, src, dst in s.execute(q.order_by(Edge.id)).all():
         parents.setdefault(dst, {}).setdefault(src, eid)
         kids.setdefault(src, set()).add(dst)
     # Peel off every node whose ancestors all end in a root. What is left is in a loop or below

@@ -296,9 +296,6 @@ def create_node(body: NodeWrite, request: Request) -> JSONResponse:
         return refused
 
     with session() as s:
-        taken = _node_id_taken(s, body.id)
-        if taken is not None:
-            return taken
         # ADR 0051 (RBAC on only): this route creates no edge, so the new node is
         # ALWAYS a project root, its own project until a `contains` edge gives it
         # a parent. Its creator's person is bound `owner` below; an unlinked
@@ -331,6 +328,15 @@ def create_node(body: NodeWrite, request: Request) -> JSONResponse:
             owner=body.owner, source=body.source, attributes=attrs,
             origin="atlas",  # provenance: authored through the API, not a file
         )
+        # THE ID IS CHECKED LAST. Every other refusal comes first, so a request that would
+        # be refused anyway gets the same answer whether or not its id is in use.
+        try:
+            models_graph.validate_node(s, n)
+        except ValueError as exc:
+            return _attribute_validation_response(exc)
+        taken = _node_id_taken(s, body.id)
+        if taken is not None:
+            return taken
         s.add(n)
         try:
             s.flush()

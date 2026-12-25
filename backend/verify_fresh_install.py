@@ -612,6 +612,12 @@ check("the homelab seed module was never imported", g.get("seed_imported") is Fa
 check("the privacy page names the neutral placeholder mailbox",
       g.get("privacy_contact", "").endswith("@example.com") and g.get("privacy_page") == [200, True],
       f"{g.get('privacy_contact')!r} {g.get('privacy_page')}")
+PLACEHOLDER_LINE = "the contact is still a placeholder; set ATLAS_PRIVACY_CONTACT"
+check("start-up says once that the privacy contact is still a placeholder, naming the variable",
+      pg.stdout.count(PLACEHOLDER_LINE) == 1, pg.stdout[-300:])
+quiet = [boot(e) for e in ({"ATLAS_SEED": "demo"}, {"ATLAS_PRIVACY_CONTACT": "privacy@localhost"})]
+check("...and says nothing on a demo install or once a mailbox is set",
+      all(q.returncode == 0 and PLACEHOLDER_LINE not in q.stdout for q in quiet))
 check("the deploy hints name an example.test host, and an unset command names its variable",
       g.get("hint_host", "").endswith(".example.test")
       and all(c.startswith("(no command configured: set ATLAS_DEPLOY_HINT_") for c in (g.get("hints") or {"": ""}).values()),

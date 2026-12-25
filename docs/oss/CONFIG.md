@@ -10,7 +10,7 @@ audience: operations-security
 Atlas is configured with `ATLAS_*` environment variables. In the OSS install they live in
 `deploy/oss/.env` (copied from `deploy/oss/.env.example`), which compose reads for its own
 `${...}` and passes to atlas-api and atlas-mcp. This page lists every variable the code
-reads (98), grouped by area, and then the ones only the compose file reads.
+reads (101), grouped by area, and then the ones only the compose file reads.
 
 How to read an entry:
 
@@ -31,9 +31,9 @@ How to read an entry:
 
 ## Areas
 
-- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (16)
+- [Core: names, the front door and the install](#core-names-the-front-door-and-the-install) (18)
 - [Secrets](#secrets) (4)
-- [Sign-in: local accounts, OIDC and OAuth](#sign-in-local-accounts-oidc-and-oauth) (25)
+- [Sign-in: local accounts, OIDC and OAuth](#sign-in-local-accounts-oidc-and-oauth) (26)
 - [Access control (RBAC)](#access-control-rbac) (4)
 - [TLS and the internal hop](#tls-and-the-internal-hop) (6)
 - [Retrieval add-on](#retrieval-add-on) (15)
@@ -42,7 +42,7 @@ How to read an entry:
 - [Read audit](#read-audit) (2)
 - [Backups](#backups) (2)
 - [Not for an install](#not-for-an-install) (5)
-- [Read by the compose file only](#read-by-the-compose-file-only) (26)
+- [Read by the compose file only](#read-by-the-compose-file-only) (29)
 
 ## Core: names, the front door and the install
 
@@ -55,7 +55,9 @@ How to read an entry:
 | [`ATLAS_LANDING`](#atlas_landing) | `v1` | commented out | no | atlas-api |
 | [`ATLAS_LEGACY_V0`](#atlas_legacy_v0) | `0` | set | no | atlas-api |
 | [`ATLAS_LOGIN_ORIGINS`](#atlas_login_origins) | - | commented out | no | atlas-api |
+| [`ATLAS_PRIVACY_COMPANY_NOTE`](#atlas_privacy_company_note) | - | commented out | no | atlas-api |
 | [`ATLAS_PRIVACY_CONTACT`](#atlas_privacy_contact) | - | set | no | atlas-api |
+| [`ATLAS_PRIVACY_CONTROLLER`](#atlas_privacy_controller) | - | commented out | no | atlas-api |
 | [`ATLAS_PRIVACY_HOSTING`](#atlas_privacy_hosting) | - | set | no | atlas-api |
 | [`ATLAS_PRODUCT_NAME`](#atlas_product_name) | - | set | no | atlas-api |
 | [`ATLAS_PUBLIC_DOCS`](#atlas_public_docs) | `0` | set | no | atlas-api |
@@ -135,6 +137,16 @@ Derived from ATLAS_PUBLIC_URL while unset; set them only to widen or narrow that
 - **Secret:** no
 - **Read by:** atlas-api
 
+### `ATLAS_PRIVACY_COMPANY_NOTE`
+
+One sentence shown after that name on the privacy page, as plain text, such as a registration number or a postal address. Unset, nothing is shown.
+
+- **Allowed:** text
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `Example Company Ltd is registered in Exampleland under number 000000-0000.` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
 ### `ATLAS_PRIVACY_CONTACT`
 
 The mailbox the privacy page names, and the product's display name. *(This comment covers `ATLAS_PRODUCT_NAME` too.)*
@@ -145,9 +157,19 @@ The mailbox the privacy page names, and the product's display name. *(This comme
 - **Secret:** no
 - **Read by:** atlas-api
 
+### `ATLAS_PRIVACY_CONTROLLER`
+
+Who the privacy page says holds the data, as plain text: your organisation's name. Unset, it says "The operator of this install".
+
+- **Allowed:** text
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `Example Company Ltd` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
 ### `ATLAS_PRIVACY_HOSTING`
 
-Where the privacy page says the data is hosted, as plain text. Describe your own hosting: the code's default describes a different install, so leaving it unset states something false about yours.
+Where the privacy page says the data is hosted, as plain text. Describe your own hosting: unset, the page says that the operator has not described it yet.
 
 - **Allowed:** text
 - **Default:** not shown for a text setting; see the OSS install's value
@@ -303,6 +325,7 @@ Set by the compose file to files init-secrets.sh writes; never put a value here:
 | [`ATLAS_OIDC_STEP_UP`](#atlas_oidc_step_up) | `off` | commented out | no | atlas-api |
 | [`ATLAS_OIDC_STEP_UP_MAX_AGE_SECONDS`](#atlas_oidc_step_up_max_age_seconds) | `300` | commented out | no | atlas-api |
 | [`ATLAS_OIDC_TOKEN_AUTH`](#atlas_oidc_token_auth) | `client_secret_basic` | commented out | no | atlas-api |
+| [`ATLAS_PASSWORD_CONTEXT_WORDS`](#atlas_password_context_words) | - | commented out | no | atlas-api |
 
 ### `ATLAS_AUTH_PROVIDERS`
 
@@ -552,6 +575,16 @@ Or a key instead of a secret (Entra: a certificate credential; KEY_ID is its bas
 - **Allowed:** `client_secret_basic`, `client_secret_post`, `private_key_jwt`
 - **Default:** `client_secret_basic`
 - **OSS install:** not set; `.env.example` shows `client_secret_basic`, `private_key_jwt` commented out
+- **Secret:** no
+- **Read by:** atlas-api
+
+### `ATLAS_PASSWORD_CONTEXT_WORDS`
+
+Your own words that a new password may not contain, comma-separated, such as your organisation's name. They are added to the built-in word (atlas), upper and lower case count as the same, and each needs at least 3 characters. Checked when a password is set or changed, never at sign-in.
+
+- **Allowed:** comma-separated values
+- **Default:** not shown for a text setting; see the OSS install's value
+- **OSS install:** not set; `.env.example` shows `examplecompany` commented out
 - **Secret:** no
 - **Read by:** atlas-api
 
@@ -1188,8 +1221,10 @@ deploy script that reads `.env` itself); the Atlas code does not read them.
 | Variable | Code default | OSS .env.example | Secret | Read by |
 |---|---|---|---|---|
 | [`ATLAS_BACKUP_HOST_DIR`](#atlas_backup_host_dir) | - | commented out | no | compose |
+| [`ATLAS_CADDY_SITES_DIR`](#atlas_caddy_sites_dir) | - | commented out | no | compose |
 | [`ATLAS_DB_CA_SOURCE`](#atlas_db_ca_source) | - | commented out | no | compose |
 | [`ATLAS_EMBED_KEY_SOURCE`](#atlas_embed_key_source) | - | commented out | no | compose |
+| [`ATLAS_ENV_FILE`](#atlas_env_file) | - | commented out | no | compose |
 | [`ATLAS_GATEWAY_BIND`](#atlas_gateway_bind) | - | set | no | compose |
 | [`ATLAS_GATEWAY_PORT`](#atlas_gateway_port) | - | set | no | compose |
 | [`ATLAS_GATEWAY_SESSION_KEY_FILE`](#atlas_gateway_session_key_file) | - | commented out | yes | render-gateway.py |
@@ -1203,6 +1238,7 @@ deploy script that reads `.env` itself); the Atlas code does not read them.
 | [`ATLAS_OIDC_GROUP_MAP_SOURCE`](#atlas_oidc_group_map_source) | - | commented out | no | compose |
 | [`ATLAS_ORIGIN_SUBNET`](#atlas_origin_subnet) | - | set | no | compose |
 | [`ATLAS_PUBLIC_HOST`](#atlas_public_host) | - | set | no | compose |
+| [`ATLAS_SECRETS_DIR`](#atlas_secrets_dir) | - | commented out | no | compose |
 | [`ATLAS_TLS_BIND`](#atlas_tls_bind) | - | set | no | compose |
 | [`ATLAS_TLS_CF_TOKEN_FILE`](#atlas_tls_cf_token_file) | - | commented out | yes | compose |
 | [`ATLAS_TLS_CLIENT_AUTH`](#atlas_tls_client_auth) | - | set | no | compose |
@@ -1224,6 +1260,16 @@ An absolute host directory for the backup files instead of the `atlas-backups` v
 - **Secret:** no
 - **Read by:** docker compose: atlas-backup's backup volume
 
+### `ATLAS_CADDY_SITES_DIR`
+
+A directory of extra Caddy sites (every *.caddy file in it), for example the door of a tunnel. Default ./caddy/sites, which holds none. An absolute path; it must exist.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/sites` commented out
+- **Secret:** no
+- **Read by:** docker compose: atlas-tls's mount at /etc/caddy/sites, imported at the end of its Caddyfile
+
 ### `ATLAS_DB_CA_SOURCE`
 
 An external or managed PostgreSQL instead of atlas-postgres: the overlay external-db.yml (docker compose -f docker-compose.yml -f external-db.yml, or COMPOSE_FILE=docker-compose.yml:external-db.yml). The URL stays in ./secrets/db_url; docs/oss/guides/external-postgres.md has the steps. The HOST file external-db.yml makes the db_ca secret from: the database server's CA, mounted at /run/secrets/db_ca, which the URL names (?sslmode=verify-full&sslrootcert=/run/secrets/db_ca). Read by the compose file only. Unset: /dev/null, an empty mount nothing reads (sslmode=require).
@@ -1243,6 +1289,16 @@ The HOST file retrieval.yml makes the embed_key secret from (read by the compose
 - **OSS install:** not set; `.env.example` shows `/dev/null` commented out
 - **Secret:** no
 - **Read by:** docker compose: retrieval.yml's secret mounted into atlas-api
+
+### `ATLAS_ENV_FILE`
+
+The settings file itself: the one atlas-api, atlas-mcp and the one-shots get as `env_file:`, and the one scripts/*.sh and render-gateway.py read. Default ./.env. Export it in the shell, together with compose's own COMPOSE_ENV_FILES set to the same path; the scripts cannot find it from a line in the file itself.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/atlas.env` commented out
+- **Secret:** no
+- **Read by:** docker compose: the env_file of every Atlas service
 
 ### `ATLAS_GATEWAY_BIND`
 
@@ -1372,7 +1428,17 @@ The DNS name (or IP address) people and agents use, without scheme or port. atla
 - **Default:** the compose file's; not read by the Atlas code
 - **OSS install:** `atlas.example.com`, set in `.env.example`
 - **Secret:** no
-- **Read by:** docker compose: atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host
+- **Read by:** docker compose: atlas-tls's site name (CADDY_PUBLIC_HOST); atlas-api's healthcheck sends it as Host, with ATLAS_PUBLIC_URL's port if it has one
+
+### `ATLAS_SECRETS_DIR`
+
+The directory init-secrets.sh writes and compose mounts the secret files from. Default ./secrets. An absolute path.
+
+- **Allowed:** see the description
+- **Default:** the compose file's; not read by the Atlas code
+- **OSS install:** not set; `.env.example` shows `/srv/atlas-own/secrets` commented out
+- **Secret:** no
+- **Read by:** docker compose: the directory every file secret is mounted from
 
 ### `ATLAS_TLS_BIND`
 
@@ -1416,7 +1482,7 @@ The mTLS leg on atlas-mcp's hop to the API: off (default) \| require. With requi
 
 ### `ATLAS_TLS_MODE`
 
-Where the public certificate comes from: files ./secrets/tls/server.crt + server.key (default). init-secrets.sh makes them with init-certs.sh from a throwaway install CA when there is no PKI; with your enterprise PKI, put its files there instead BEFORE running it: ./secrets/tls/server.crt full chain, SANs: ATLAS_PUBLIC_HOST and atlas-api ./secrets/tls/server.key its key ./secrets/tls/ca.crt your root (atlas-mcp trusts exactly this file) internal Caddy's own CA for the public door (clients trust its root, in the atlas-tls-data volume at /data/caddy/pki/authorities/local/root.crt) acme-cloudflare Let's Encrypt by DNS-01; the Cloudflare token in the file named below atlas-mcp's own hop (https://atlas-api:9443) always uses ./secrets/tls/server.crt, checked against ./secrets/tls/ca.crt.
+Where the public certificate comes from: files ./secrets/tls/server.crt + server.key (default). init-secrets.sh makes them with init-certs.sh from a throwaway install CA when there is no PKI; with your enterprise PKI, put its files there instead BEFORE running it: ./secrets/tls/server.crt full chain, SANs: ATLAS_PUBLIC_HOST and atlas-api ./secrets/tls/server.key its key ./secrets/tls/ca.crt your root (atlas-mcp trusts exactly this file) internal Caddy's own CA for the public door (clients trust its root, in the atlas-tls-data volume at /data/caddy/pki/authorities/local/root.crt) acme-cloudflare Let's Encrypt by DNS-01; the Cloudflare token in the file named below. ./secrets/tls/server.crt must then NOT name ATLAS_PUBLIC_HOST, or Caddy serves that one instead. init-certs.sh leaves it out in this mode; after changing the mode, run it with --force and recreate the containers. atlas-mcp's own hop (https://atlas-api:9443) always uses ./secrets/tls/server.crt, checked against ./secrets/tls/ca.crt.
 
 - **Allowed:** see the description
 - **Default:** the compose file's; not read by the Atlas code

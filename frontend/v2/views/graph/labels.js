@@ -11,9 +11,10 @@
 //
 // Labels are placed in priority order: the focus, the selected and hovered
 // nodes, then by depth, then by size. Each goes into a coarse occupancy grid,
-// below its node first, then right, then left. A label that collides
-// everywhere is downgraded to its short form, then dropped. The VIP nodes always
-// keep a label.
+// below its node first, then right, then left. A label that collides, or runs
+// out of the pane, everywhere is downgraded to its short form, then dropped. The VIP nodes always
+// keep a label. In an `overview` every node is tried in full first, but none is
+// drawn over another.
 
 export const LOD = Object.freeze({ dot: 6, rich: 13 });
 export const LINE = 15, LINE2 = 29;
@@ -79,8 +80,10 @@ export function placeLabels(nodes, t, o) {
       const cands = [{ x: x - w / 2, y: y + r + 2 }, { x: x + r + 4, y: y - h / 2 }, { x: x - r - 4 - w, y: y - h / 2 }];
       for (let j = 0; j < cands.length; j++) {
         const b = { ...cands[j], w, h, node: n.id };
-        const last = vip && i === tiers.length - 1 && j === cands.length - 1;
-        if (!hits(b, n.id) || last) {
+        const last = o.vip.has(n.id) && i === tiers.length - 1 && j === cands.length - 1;
+        // A label the pane's side would cut can lose the very part that tells it from the others.
+        const cut = b.x < 0 || b.x + w > o.width;
+        if ((!cut && !hits(b, n.id)) || last) {
           put(b);
           placed.push({ id: n.id, side: /** @type {0|1|2} */ (j), tier, name, work, w, h });
           done = true; break;

@@ -1,0 +1,47 @@
+# An extra site: the door for a tunnel or reverse proxy that runs beside Atlas and forwards
+# clients to it. Copy it to your own directory of sites (ATLAS_CADDY_SITES_DIR), not into this
+# checkout; docs/oss/guides/operations.md, section 11, has the network that goes with it.
+#
+# It serves the same routes as the public door, over TLS, and differs in one thing: who the client
+# is. On the public door that is the socket peer. Here the peer is always the tunnel, so
+# atlas-api's per-address sign-in throttle and the audit trail need the address the TUNNEL
+# reports. That header is believed because only the tunnel can use this site: every other peer
+# gets a 403. Never drop that check, and never publish this port.
+#
+#   CADDY_TUNNEL_ADDRESS   the tunnel's own address on the network it shares with atlas-tls,
+#                          set by your overlay. One address, not a range.
+#
+# CF-Connecting-IP is the header Cloudflare's tunnel sends. For another proxy, name the one it
+# SETS itself (not one it appends to, such as a plain X-Forwarded-For) in client_address below.
+{$CADDY_PUBLIC_HOST}:8450 {
+	tls /certs/tls.crt /certs/tls.key {
+		protocols tls1.2 tls1.3
+	}
+	import security_headers
+	import body_limit
+	vars client_address {http.request.header.CF-Connecting-IP}
+
+	@not_the_tunnel not remote_ip {$CADDY_TUNNEL_ADDRESS}
+	handle @not_the_tunnel {
+		respond 403
+	}
+	@mcp path /mcp /mcp/ /mcp/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/*
+	handle @mcp {
+		reverse_proxy https://atlas-mcp-origin:8493 {
+			import origin_tls atlas-mcp-origin
+			header_up Host {hostport}
+			flush_interval -1
+			import upstream_headers
+			# After the import, so it replaces the peer address set there.
+			header_up CF-Connecting-IP {vars.client_address}
+		}
+	}
+	handle {
+		reverse_proxy https://atlas-api-origin:8443 {
+			import origin_tls atlas-api-origin
+			header_up Host {hostport}
+			import upstream_headers
+			header_up CF-Connecting-IP {vars.client_address}
+		}
+	}
+}

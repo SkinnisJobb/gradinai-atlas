@@ -43,4 +43,4 @@ services:
 secrets:
   embed_key:
     # ./secrets/embed_key unless .env names another host file (/dev/null in entra mode).
-    file: ${ATLAS_EMBED_KEY_SOURCE:-./secrets/embed_key}
+    file: ${ATLAS_EMBED_KEY_SOURCE:-${ATLAS_SECRETS_DIR:-./secrets}/embed_key}

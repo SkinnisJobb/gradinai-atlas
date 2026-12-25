@@ -6,7 +6,11 @@
 // convenience, kept with the other graph prefs (`atlas.v2.graph.views`), like
 // the stars. No DOM here; views/graph/graph.js draws the menu.
 
-/** The store keys a view captures, with what each falls back to. */
+/**
+ * What a view captures, with what each falls back to. `steps` is the count that was in
+ * use: the store's `steps` below a focus, its `rootSteps` with nothing focused. Views saved
+ * when the two were one setting read the same way.
+ */
 export const VIEW_KEYS = Object.freeze({ focus: null, steps: 2, links: "contains", work: false, hideTypes: [], collapsed: [] });
 
 /**
@@ -22,12 +26,18 @@ const sortedList = (v) => (Array.isArray(v) ? [...new Set(v.map(String))].sort()
  * @returns {View}
  */
 export function snapshotView(state, name) {
+  return build({ ...state, steps: state.focus == null ? state.rootSteps ?? 0 : state.steps }, name);
+}
+
+/** @param {Record<string, unknown>} state @param {string} name @returns {View} */
+function build(state, name) {
+  const focus = state.focus == null ? null : String(state.focus), steps = Number(state.steps);
   return {
     name: name.trim(),
-    focus: state.focus == null ? null : String(state.focus),
-    steps: Number(state.steps) || VIEW_KEYS.steps,
+    focus,
+    steps: Number.isInteger(steps) && steps >= (focus === null ? 0 : 1) ? steps : VIEW_KEYS.steps,
     links: state.links === "all" ? "all" : "contains",
-    work: !!state.work,
+    work: false, // work is not drawn as graph nodes; a view saved with it on is read as off
     hideTypes: sortedList(state.hideTypes),
     collapsed: sortedList(state.collapsed),
   };
@@ -41,18 +51,18 @@ export function viewMatches(view, state) {
 
 /** A stored view read back, tolerant of an older or hand-edited entry. @param {any} v @returns {View} */
 function normalise(v) {
-  return snapshotView({ ...VIEW_KEYS, ...(v && typeof v === "object" ? v : {}) }, String(v?.name ?? ""));
+  return build({ ...VIEW_KEYS, ...(v && typeof v === "object" ? v : {}) }, String(v?.name ?? ""));
 }
 
 /**
  * The store patch that shows `view`. A focus the graph no longer holds falls
- * back to the roots, as a stale `?focus=` does.
+ * back to the roots alone, as a stale `?focus=` does.
  * @param {View} view @param {(id: string) => boolean} exists
  */
 export function viewPatch(view, exists) {
   const v = normalise(view);
   const focus = v.focus && exists(v.focus) ? v.focus : null;
-  return { focus, selected: focus, scope: focus, path: null, steps: v.steps, links: v.links, work: v.work, hideTypes: v.hideTypes, collapsed: v.collapsed };
+  return { focus, selected: focus, scope: focus, path: null, ...(focus ? { steps: v.steps } : { rootSteps: v.focus ? 0 : v.steps }), links: v.links, work: v.work, hideTypes: v.hideTypes, collapsed: v.collapsed };
 }
 
 /**

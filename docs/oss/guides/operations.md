@@ -350,7 +350,36 @@ this checkout is built over the same `.env`, `secrets/` and volumes; `atlas-migr
 old database and once more by hand, every table keeps its row count (the `node_type` and
 `edge_type` registries may only grow), the old backup passes a dry-run restore with the new backup
 image, and the old passwords, agent token and data still work. **Not tested:** an upgrade that
-skips releases, and rolling back. Take the backup in [section 1](#1-backup) first, every time.
+skips releases. Take the backup in [section 1](#1-backup) first, every time.
+
+### Rolling back to the previous release
+
+The schema step only adds, so the previous release can run on the database the new one migrated.
+With the released images, from `deploy/oss/`:
+
+1. `git checkout <the previous tag>`.
+2. Put the previous release's five `ATLAS_IMAGE_*` lines back in `.env`, and undo any setting you
+   added for the new release.
+3. Start it, and check which images run ([below](#which-images-are-running)):
+
+   ```sh
+   docker compose -f docker-compose.yml -f release.yml pull
+   docker compose -f docker-compose.yml -f release.yml up -d --wait --wait-timeout 600
+   bash ../../scripts/image-status.sh -f docker-compose.yml -f release.yml
+   ```
+
+What was written on the new release stays. The previous release does not know the new release's
+features, so what they stored is kept but not shown, and a rule only the new release enforces is
+not enforced. If the release notes say a release cannot be rolled back this way, or something is
+wrong afterwards, restore the backup you took before the upgrade ([section 2](#2-restore)) with the
+previous release's checkout and images; what was written since the backup is then lost.
+
+**Tested:** the install smoke's `upgrade` job goes on from the upgraded install: a write is made on
+the new version, then the previous release's checkout, `.env` and published images are started on
+the same database. Every service is healthy, no table loses a row, both people sign in with their
+passwords, both read the write made on the new version, and the old agent token reads and writes
+through MCP. **Not tested:** going back more than one release, going back with the optional
+overlays or profiles on, and restoring a backup into the previous release.
 
 ### The origin certificates: one step for an install made before them
 
@@ -428,6 +457,29 @@ the previous release from its published images (pulled by digest with `release.y
 checked to run a reference from `release-images.env`) and then upgrades it to the checkout built
 from source. *Untested:* moving from one released image set to the next (a newer
 `release-images.env` with `release.yml` kept).
+
+### Which images are running
+
+`docker compose ps` shows tags, and a tag does not say which bytes run. This compares every
+container with the digest your configuration pins for its service:
+
+```sh
+bash ../../scripts/image-status.sh -f docker-compose.yml -f release.yml   # your -f files
+```
+
+```text
+ok        atlas-api        running   ghcr.io/<owner>/gradinai-atlas-api:<tag>@sha256:<digest>
+DIFFERS   atlas-mcp        running   pinned ghcr.io/<owner>/...@sha256:<new>, runs ghcr.io/<owner>/...@sha256:<old>
+```
+
+`DIFFERS` means the container was not recreated since the pins changed (run `up -d`), or was built
+here. `UNPINNED` means `release.yml` is not in use, and `MISSING` that a service has no container.
+It exits 0 only when every line is `ok`. It compares with **your** `ATLAS_IMAGE_*` lines; whether
+those are the release's is a comparison with its `release-images.env`.
+
+**Tested:** `tools/ci/test_image_status.sh` (each answer, against a stand-in for `docker`), and the
+install smoke's `upgrade` job: every line `ok` on the previous release's published images, and
+`DIFFERS` once a local build has replaced them.
 
 ### The collation check
 
@@ -920,13 +972,114 @@ What you do on the install:
 4. **Patch the VM itself**: the operating system and the Docker engine are outside Atlas and its
    CI.
 
+## 11. Settings in a directory of your own
+
+By default an install's own files are in `deploy/oss/`, ignored by git: `.env`, `secrets/` and any
+override. They can live in a separate directory instead, or in a private repository, so the
+checkout stays exactly as published and an upgrade is only `git checkout <tag>`. Nothing is copied
+from the checkout except `.env.example`, once. It needs Docker Compose 2.24 or later.
+
+```sh
+sudo install -d -m 0750 -o "$USER" /srv/atlas-own && mkdir /srv/atlas-own/sites
+cp .env.example /srv/atlas-own/atlas.env
+export ATLAS_ENV_FILE=/srv/atlas-own/atlas.env COMPOSE_ENV_FILES=/srv/atlas-own/atlas.env
+```
+
+Both variables name the same file: `COMPOSE_ENV_FILES` is compose's own, for the `${...}` in the
+compose files, and `ATLAS_ENV_FILE` is what the containers and the scripts read. Export them in every
+shell that runs a command of this guide (a file you source, or the unit that starts Atlas).
+Without them, compose stops on the missing `ATLAS_PUBLIC_HOST`. Then add to `atlas.env`:
+
+```sh
+ATLAS_SECRETS_DIR=/srv/atlas-own/secrets
+ATLAS_CADDY_SITES_DIR=/srv/atlas-own/sites
+COMPOSE_FILE=docker-compose.yml:release.yml:/srv/atlas-own/own.yml
+```
+
+- **Use absolute paths.** Compose resolves a relative one against `deploy/oss/`, also inside your
+  own overlay. A directory or file that does not exist stops `up`.
+- **Your overlay** (`own.yml` above, any name) is an ordinary compose file for what is yours alone:
+  another service, a network, a mount. Leave it out of `COMPOSE_FILE` if you have none.
+- **The commands stay the same**, run from `deploy/oss/`. `init-secrets.sh`, `init-certs.sh`,
+  `rotate-db-password.sh` and `render-gateway.py` follow the two settings. Where this guide says
+  `.env` or `secrets/`, read your own paths.
+- **A private repository** must ignore the secrets directory: `init-secrets.sh` refuses to write
+  into a git work tree that does not. Back the secrets up as in [section 1](#back-up-the-secrets).
+- **The gateway profile** still renders into `deploy/oss/gateway/` (ignored by git). To move that
+  too, pass `--out /srv/atlas-own/agentgateway.yaml` to `render-gateway.py`, and mount that file at
+  `/etc/agentgateway/config.yaml` on `atlas-gateway` in your overlay.
+
+To move an existing install, stop it, move `.env` and `secrets/` there, set the variables and start
+it again. The volumes are found by the project name, which does not change.
+
+### A port other than 443
+
+Set `ATLAS_TLS_PORT`, put the port in `ATLAS_PUBLIC_URL` and `ATLAS_MCP_ALLOWED_ORIGINS`, and add
+`<host>:<port>` to `ATLAS_MCP_ALLOWED_HOSTS`. Nothing else is needed: the health checks use the
+port of `ATLAS_PUBLIC_URL`.
+
+### An extra Caddy site, for example for a tunnel
+
+Every `*.caddy` file in `ATLAS_CADDY_SITES_DIR` is imported at the end of the shipped Caddyfile and
+can use its snippets. Caddy refuses to start if a file there repeats a shipped site address or
+snippet, or sets global options, so an extra site cannot replace a shipped one. It inherits nothing
+either: headers, the body limit and the client address are what the file says. Recreate
+`atlas-tls` after a change (`docker compose up -d --force-recreate --no-deps --wait atlas-tls`).
+
+**The client address matters.** Sign-in is throttled per client address, and the audit trail
+records it. Behind a tunnel, every connection comes from the tunnel's own address: with the public
+door's rule, all those clients would share one throttle, and one person's mistakes would lock out
+the rest. The site must pass on the address the tunnel reports, and must therefore refuse everyone
+but the tunnel, because any other peer could write what it likes in that header.
+`deploy/oss/caddy/examples/tunnel.caddy` does both, for a tunnel that sends `CF-Connecting-IP`.
+Copy it to your `sites/` and give the tunnel a fixed address on a network it shares with
+`atlas-tls`, in your overlay:
+
+```yaml
+services:
+  atlas-tls:
+    environment:
+      CADDY_TUNNEL_ADDRESS: 192.0.2.10
+    networks:
+      tunnel:
+        aliases:
+          - ${ATLAS_PUBLIC_HOST}
+  tunnel:
+    image: <your tunnel's image, by digest>
+    networks:
+      tunnel:
+        ipv4_address: 192.0.2.10
+networks:
+  tunnel:
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+```
+
+`192.0.2.0/24` is a documentation range: choose a private subnet that is free on your host. Point
+the tunnel at `https://<ATLAS_PUBLIC_HOST>:8450`, trusting `secrets/tls/ca.crt`, and let it
+keep the client's `Host` header. Do not publish 8450. If people use another name or port through the
+tunnel than in `ATLAS_PUBLIC_URL`, list both origins in `ATLAS_LOGIN_ORIGINS` and all the hosts in
+`ATLAS_BEARER_HOSTS` and `ATLAS_MCP_ALLOWED_HOSTS`. After the first sign-in through the tunnel,
+check that the audit trail shows the person's address, not the tunnel's.
+
+On OpenShift the Route is the way in and there is no such directory: the overlay there sets whose
+forwarded address is believed (`patch-tls-trusted-proxy.yaml`).
+
+**Tested:** the install smoke's `settings-dir` job installs from a directory outside the checkout on
+port 8443, with this overlay and `examples/tunnel.caddy`: every service healthy, a sign-in, the
+address the tunnel reports recorded by `atlas-api`, any other peer refused, a forged address on the
+public door ignored, the database password rotated, and no file of the install in the checkout.
+`tools/ci/test_settings_dir.sh` covers the scripts, and `tools/ci/oss_tls_front.sh` the extra site.
+**Not tested:** a real tunnel product, and moving an existing install.
+
 ## What CI tests and what it does not
 
 | Area | Tested by CI | Not tested |
 |---|---|---|
 | Backup | `atlas-admin backup run`, `--verify-only`, corruption detection, retention, routine schedule and `ATLAS_BACKUP_KEEP`, no credential in output, the backup verbs with SSO settings but no OIDC files (`verify_crunch_backup.py`, against a test database); the `atlas-backup` compose service, statically; `backup run` on the OSS stack (smoke leg 8d), and with SSO on (leg 9f) | the loop as a long-running service on the OSS stack; the `ATLAS_BACKUP_HOST_DIR` bind mount; the plain `pg_dump`; copying files out of the volume; backing up `secrets/` |
 | Restore | `atlas-admin backup restore` and `rollback`: checksum first, dry run, in-use refusal, staging, safety copy (`verify_crunch_backup.py`); backup, change, restore, identical counts in every table on the OSS stack (smoke leg 8d), and the same with SSO on, its accounts and IdP memberships included (leg 9f) | restoring onto a new VM with the secrets put back; a full restore of a backup from an older release (the smoke's `upgrade` job dry-runs one); restoring a plain SQL dump |
-| Upgrade | `atlas-migrate upgrade` idempotent and equal to startup's schema (`verify_upgrade_command.py`, smoke leg 2), also with the SSO settings set and no OIDC files (the same script, smoke leg 9h); the released images' checks and gate, `release.yml` rendered and pinned (`images.yml`, `oss.yml`); the previous release run from its published images, backed up, upgraded to the checkout, every table's count kept, old passwords, token and data working (smoke `upgrade` job) | an upgrade that skips releases; moving from one released image set to the next; rolling back |
+| Upgrade | `atlas-migrate upgrade` idempotent and equal to startup's schema (`verify_upgrade_command.py`, smoke leg 2), also with the SSO settings set and no OIDC files (the same script, smoke leg 9h); the released images' checks and gate, `release.yml` rendered and pinned (`images.yml`, `oss.yml`); the previous release run from its published images, backed up, upgraded to the checkout, every table's count kept, old passwords, token and data working, then back to the previous release on the same database: sign-in, a read and a write (smoke `upgrade` job); the running images against the pinned digests (`image-status.sh`, same job) | an upgrade that skips releases; moving from one released image set to the next; rolling back more than one release, or with overlays on |
 | Collation | `db_collation_check.sh` in report mode on the upgraded OSS install (smoke `upgrade` job) | `--fix` against an OSS install after a real Debian change |
 | Tokens | `token mint`, `list`, `revoke`, the user verbs (backend suite); `token mint --out` and a connected client (smoke leg 8) | - |
 | Secrets files | first issue by `init-secrets.sh` (smoke leg 1); the database password rotated by `rotate-db-password.sh` with data kept, the old password refused, and a failed rotation rolled back (smoke leg 10) | replacing another file by hand and recreating; a rotation with `atlas-backup` running or `retrieval.yml` |
@@ -935,4 +1088,5 @@ What you do on the install:
 | Health and logs | every service healthy, `/healthz` through the door (smoke legs 1, 2 and 6) | log rotation (outside Atlas) |
 | Audit export | format, filters, access rule, purge (`verify_audit_export.py`) | the curl call from a collector |
 | Feature switches | the backend and MCP suites with every feature off; `verify_feature_flags.py` in both | - |
+| Settings directory | an install with `.env`, secrets, overlay and an extra Caddy site outside the checkout, on port 8443 (smoke `settings-dir` job); the scripts (`test_settings_dir.sh`) | a real tunnel product; moving an existing install |
 | Patches | SCA, EOL gate, SAST, DAST, image gate (`sbom-sca.yml`, `sast.yml`, `dast.yml`, `images.yml`) | - |

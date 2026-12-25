@@ -21,8 +21,13 @@ import { FALLBACK_VOCABULARY } from "./vocabulary.js";
  * What the board needs on first paint.
  * - `selected`: the node whose panel is open.
  * - `focus`: the centre of the graph (null means the roots).
+ * - `steps`: how many levels show below the focus.
+ * - `rootSteps`: how many show below the roots with nothing focused. 0 is the opening
+ *   view: the roots alone. Kept apart, so opening levels there does not change a focus.
  * - `scope`: what the work board shows.
  * - `hover`: the node under the pointer, in any pane.
+ * - `shorts`: the short label of each node the graph draws, by id. It depends on what
+ *   else is drawn, so the panel reads it here instead of deriving its own.
  * - `vocab`: the workitem types and ladder (core/vocabulary.js). app.js reads
  *   `/api/vocabulary` once at boot into it; until then, and if that read
  *   fails, it is FALLBACK_VOCABULARY (TASK-1391).
@@ -34,6 +39,8 @@ export const INITIAL = Object.freeze({
   hover: null,
   hoverFrom: null,
   steps: 2,
+  rootSteps: 0,
+  shorts: null,
   vocab: FALLBACK_VOCABULARY,
 });
 
