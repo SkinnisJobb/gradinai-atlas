@@ -22,7 +22,7 @@ The criteria the owner approved on 2026-10-24, and the section that proves each:
   line has no company note, and the v0 owner default and the password context words are neutral.)
 
 THE DISTRIBUTION SEAM (A1). The defaults these criteria talk about (the seed profile, the v0
-switch) are read from `distribution.py`. In project-atlas that is the homelab copy, so every
+switch) are read from `distribution.py`. In the original install's tree that is the homelab copy, so every
 section runs exactly as before. The public export overlays the neutral copy and does not ship
 `seed.py`, so there:
   * §A SKIPS, printing why: it is "no configuration == today's homelab seed", and the export
@@ -67,10 +67,10 @@ import importlib.util  # noqa: E402
 
 import distribution  # noqa: E402  (pure data, imports nothing)
 
-#: The homelab seed ships in project-atlas only; the public export leaves `seed.py` out.
+#: The homelab seed ships in the original install's tree only; the public export leaves `seed.py` out.
 #: `find_spec` locates the module without running it (seed.py imports app).
 SEED_IMPORTABLE = importlib.util.find_spec("seed") is not None
-#: The distribution's defaults: (homelab, True) in project-atlas, (none, False) neutral.
+#: The distribution's defaults: (homelab, True) in the original tree, (none, False) neutral.
 DEFAULT_SEED = distribution.DEFAULT_SEED_PROFILE
 DEFAULT_V0 = distribution.DEFAULT_LEGACY_V0
 
@@ -561,7 +561,7 @@ print("=" * 78)
 print("G. with the export's neutral distribution.py, a fresh install boots with ATLAS_SEED=none by default")
 print("=" * 78)
 OVERLAY = HERE.parent / "tools" / "carve" / "overlay" / "backend"
-# In project-atlas the neutral copy is the overlay, put in front of backend/ on sys.path (the
+# In the original tree the neutral copy is the overlay, put in front of backend/ on sys.path (the
 # child is `python -c`, whose sys.path[0] is the cwd, backend/; so insert, not PYTHONPATH). In
 # the export the overlay is already applied: backend/distribution.py IS the neutral copy.
 NEUTRAL_DIR = OVERLAY if (OVERLAY / "distribution.py").is_file() else HERE

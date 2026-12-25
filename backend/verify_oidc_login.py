@@ -3,7 +3,7 @@ Verification for OIDC login (STORY-oss-13, ADR 0041 §5-§7), against a STUB IdP
 no network: `oidc_testkit.StubIdP` answers discovery, JWKS and the token endpoint
 through an httpx MockTransport, with an RSA key generated at test time.
 
-The app runs as the work install would: ATLAS_AUTH_PROVIDERS=local,oidc,
+The app runs as an organisation install would: ATLAS_AUTH_PROVIDERS=local,oidc,
 ATLAS_LOCAL_LOGIN=break-glass, a required group and a group map.
 
   A. THE CONFIGURATION SHOWS: two public routes beyond the frozen set, the route

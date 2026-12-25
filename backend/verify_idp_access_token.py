@@ -3,7 +3,7 @@ Verification for IdP access tokens at the API (STORY-oss-25, ADR 0041 §9), agai
 IdP with no network: `oidc_testkit.StubIdP` answers discovery and JWKS through an httpx
 MockTransport, and every token here is signed in-process with a key generated at test time.
 
-The app runs as the work install would: ATLAS_AUTH_PROVIDERS=local,oidc,
+The app runs as an organisation install would: ATLAS_AUTH_PROVIDERS=local,oidc,
 ATLAS_OAUTH_RESOURCE=https://atlas.test/mcp, a scope map, and project RBAC on
 (ATLAS_RBAC=projects, private by default) so criterion 4 is measured where it bites.
 

@@ -258,7 +258,7 @@ def read_secret(
 # homelab runs. Since STORY-oss-23 A1 that substitution has ONE place to happen:
 # every estate-valued default (the seed profile, the v0 switch, the privacy
 # mailbox and hosting paragraph, the deploy hint host and commands) is read from
-# `distribution.py`, whose project-atlas values are exactly the literals that
+# `distribution.py`, whose values in the original install's tree are exactly the literals that
 # stood here, and the export overlays a neutral copy of that one file
 # (`tools/carve/overlay/backend/distribution.py`). The names below stay, so every
 # caller and every verify script that reads `settings.DEFAULT_*` is unchanged.
@@ -683,7 +683,7 @@ def feature_enabled(name: str, environ: Optional[Mapping[str, str]] = None) -> b
 # ADDITIVE, OPT-IN. `deploy_status.py` tells an agent how to deploy a stale
 # component: the REBUILD and PULL_AND_REBUILD commands in /api/health
 # `deploy.warnings` and in atlas-mcp's `deploy_warning`. Those were literal
-# homelab strings (`ssh <the homelab host> 'cd ~/project-atlas && ...'`), so another
+# homelab strings (`ssh <the homelab host> 'cd <checkout> && ...'`), so another
 # install was told to ssh to a host it does not have. With none of the
 # variables below set (the default) every command and every sentence is byte
 # for byte what it was.

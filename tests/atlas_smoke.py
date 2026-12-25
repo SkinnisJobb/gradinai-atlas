@@ -219,7 +219,7 @@ def ensure_project(owner: Session, pid: str, name: str, bindings: list[tuple[str
                    prove_creation: bool = True) -> None:
     """Create project `pid` as the instance owner and set its role bindings directly.
 
-    With the work install's settings (ATLAS_RBAC=projects, private by default,
+    With an organisation install's settings (ATLAS_RBAC=projects, private by default,
     ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER=false), on a fresh create this proves two rules:
 
       * ADR 0051: the creator owns a new project root. Right after the create the owner reads

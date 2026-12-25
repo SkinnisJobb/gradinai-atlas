@@ -93,7 +93,7 @@ def verify_format_and_parse() -> None:
     check("_task_number('TASK-001') == 1", mg._task_number("TASK-001") == 1)
     check("_task_number('STORY-atlas-object-graph') is None (not a TASK- id)",
           mg._task_number("STORY-atlas-object-graph") is None)
-    check("_task_number('EPIC-project-atlas') is None", mg._task_number("EPIC-project-atlas") is None)
+    check("_task_number('EPIC-atlas') is None", mg._task_number("EPIC-atlas") is None)
     check("_task_number('TASK-COLLIDE') is None (non-numeric suffix, a real verify-fixture id "
           "in ingest_graph.py's own comments — must not crash the scanner)",
           mg._task_number("TASK-COLLIDE") is None)
