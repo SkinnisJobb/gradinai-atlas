@@ -162,6 +162,7 @@ ASSET_FILES = {
     "v2/core/store.js": "v2/core/store.js",
     "v2/core/sync.js": "v2/core/sync.js",
     "v2/core/vocabulary.js": "v2/core/vocabulary.js",
+    "v2/core/waiting.js": "v2/core/waiting.js",
     "v2/core/views.js": "v2/core/views.js",
     "v2/styles/board.css": "v2/styles/board.css",
     "v2/styles/graph.css": "v2/styles/graph.css",
@@ -212,6 +213,9 @@ ASSET_FILES = {
     "v2/views/dashboard/dashboard.js": "v2/views/dashboard/dashboard.js",
     # My tasks (TASK-1450).
     "v2/views/dashboard/my-tasks.js": "v2/views/dashboard/my-tasks.js",
+    "v2/views/dashboard/my-decisions.js": "v2/views/dashboard/my-decisions.js",
+    "v2/views/dashboard/waiting-on-decision.js": "v2/views/dashboard/waiting-on-decision.js",
+    "v2/views/dashboard/flow.js": "v2/views/dashboard/flow.js",
 }
 
 

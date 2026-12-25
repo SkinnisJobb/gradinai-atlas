@@ -11,7 +11,7 @@ SECTIONS:
   A. Own stats: tasks done per day for the last 7 days and the 7 before, a task counted once
      on its latest move to `done`, nothing older than 14 days, an assigned epic or story moved
      to `done` not counted (only `type == "task"`, owner decision 2026-10-30); writes and last write per linked
-     agent; the exact key set, with NO `decisions` key; the payload size, measured.
+     agent; the exact key set; the payload size, measured.
   B. Agent tokens: a linked agent (write or read scope) gets its person's numbers, identical to
      the person's own; an unlinked agent gets 403.
   C. Nobody else's numbers: another person's tasks and agents never appear, a query parameter
@@ -25,6 +25,14 @@ SECTIONS:
      microsecond of the oldest day is in the previous window and the one before it is out.
      The same rows are then read again one hour later, after midnight, and every one of them
      moves one day.
+  F. Decisions, answered through the real API by their person: one answered now and one in the
+     window before, each with its wait; one still pending, one cancelled and one reopened are
+     not counted; a reopened one answered again counts once, its wait from the reopening; a
+     re-asserted `pending` does not restart the wait; the linked agent reads the same. Somebody
+     else's decision, at every step of its life, leaves the numbers byte for byte the same, for
+     the person and for an instance owner, and so does one of the person's own in a project they
+     cannot see until it is granted. `GET /api/workitems?include_status_since=1`, which the
+     dashboard reads a waiting decision's age from, says when it was last asked.
 
 Run (from a venv with the backend requirements installed):
     python verify_me_stats.py
@@ -84,7 +92,9 @@ PW = "Correct-Horse-Battery-Stats-9!"
 OWNER_ID, P_ID, Q_ID = "u-s-owner", "u-s-person", "u-s-other"
 BOT_P1, BOT_P2, BOT_Q, BOT_LOOSE = "u-s-bot-p1", "u-s-bot-p2", "u-s-bot-q", "u-s-bot-loose"
 CLOCK_ID, BOT_CLOCK = "u-s-clock", "u-s-bot-clock"
-EXPECTED_KEYS = {"as_of", "window_days", "tasks_done_per_day", "tasks_done", "agents"}
+EXPECTED_KEYS = {"as_of", "window_days", "tasks_done_per_day", "tasks_done", "decisions", "agents"}
+NO_DECISIONS = {"answered": {"current": 0, "previous": 0},
+                "median_wait_seconds": {"current": None, "previous": None}}
 
 
 def mk_user(uid: str, username: str, role: str = "member") -> None:
@@ -165,6 +175,33 @@ def move_done_events(node_id: str, days_ago: int) -> None:
                                                      GraphEvent.action == "node.status")):
             if (ev.detail or {}).get("to") == "done":
                 ev.at = when
+        s.commit()
+
+
+def mk_decision(client, csrf: str, parent: str, name: str, assignee: str) -> str:
+    r = client.post("/api/workitem", json={"type": "decision", "name": name, "parent": parent,
+                                           "assignee": assignee, "csrf_token": csrf}, headers=H)
+    assert r.status_code == 201, f"{r.status_code} {r.text}"
+    return r.json()["id"]
+
+
+def answer(client, csrf: str, node_id: str, status: str = "done") -> None:
+    """Settle a decision as the board does: read the question, then name what was read."""
+    revision = client.get(f"/api/node/{node_id}").json()["question_revision"]
+    r = client.post(f"/api/node/{node_id}/status", headers=H,
+                    json={"status": status, "question_revision": revision, "csrf_token": csrf})
+    assert r.status_code == 200, f"{r.status_code} {r.text}"
+
+
+def place_status_events(node_id: str, *ats: datetime) -> None:
+    """Put a node's `node.status` events, in the order they were written, at these times."""
+    with app.session() as s:
+        evs = s.scalars(select(GraphEvent).where(GraphEvent.entity_id == node_id,
+                                                 GraphEvent.action == "node.status")
+                        .order_by(GraphEvent.id)).all()
+        assert len(evs) == len(ats), [e.detail for e in evs]
+        for ev, at in zip(evs, ats):
+            ev.at = at
         s.commit()
 
 
@@ -263,7 +300,8 @@ def main() -> None:
         mine = r.json()
         print(f"   payload: {len(r.content)} bytes  {r.text}")
         check("the key set is exactly the documented one", set(mine) == EXPECTED_KEYS, str(sorted(mine)))
-        check("there is NO `decisions` key (absent, not zero)", "decisions" not in mine, str(sorted(mine)))
+        check("with no decision answered: zero answers, and no wait rather than a wait of zero",
+              mine["decisions"] == NO_DECISIONS, str(mine["decisions"]))
         check("as_of is today (UTC)", mine["as_of"] == datetime.now(timezone.utc).date().isoformat(),
               mine["as_of"])
         per = mine["tasks_done_per_day"]
@@ -419,6 +457,112 @@ def main() -> None:
               bot_early["writes"] == 2 and bot_early["writes_previous"] == 0, str(bot_early))
         check("...and the agent token agrees after midnight too", early_bot == early,
               f"agent {early_bot} vs person {early}")
+
+        # ---------------------------------------------------------------- F ---
+        print("\n-- F. decisions answered --")
+        D_ID, BOT_D = "u-s-decider", "u-s-bot-decider"
+        mk_user(D_ID, "s-decider")
+        raw_d = mk_bot(BOT_D, "bot-s-decider", D_ID, ["read", "write"])
+        decider, dcsrf = sign_in("s-decider")
+        d_bot = bearer(raw_d)
+        other, qcsrf = sign_in("s-other")
+        about = mk_task(owner, ocsrf, "S-PUB", "What the decisions are about", D_ID)
+        now = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        ago = lambda days, hours=0: now - timedelta(days=days, hours=hours)  # noqa: E731
+
+        def decided() -> dict:
+            return stats(decider)["decisions"]
+
+        check("a person with no decision has zero answers and no wait", decided() == NO_DECISIONS, str(decided()))
+        d_now = mk_decision(d_bot, "", about, "Answered this week?", D_ID)
+        place_status_events(d_now, ago(20))
+        check("a pending decision is not an answer, however long it has waited", decided() == NO_DECISIONS,
+              str(decided()))
+        answer(decider, dcsrf, d_now)
+        place_status_events(d_now, ago(20), ago(1))
+        check("answered: one, in this window, its wait from before both windows",
+              decided() == {"answered": {"current": 1, "previous": 0},
+                            "median_wait_seconds": {"current": 19 * 86400, "previous": None}}, str(decided()))
+        d_prev = mk_decision(d_bot, "", about, "Answered the week before?", D_ID)
+        answer(decider, dcsrf, d_prev)
+        place_status_events(d_prev, ago(9, 6), ago(9))
+        d_old = mk_decision(d_bot, "", about, "Answered long ago?", D_ID)
+        answer(decider, dcsrf, d_old)
+        place_status_events(d_old, ago(40), ago(30))
+        d_cancel = mk_decision(d_bot, "", about, "No longer relevant?", D_ID)
+        answer(decider, dcsrf, d_cancel, "cancelled")
+        two = {"answered": {"current": 1, "previous": 1},
+               "median_wait_seconds": {"current": 19 * 86400, "previous": 6 * 3600}}
+        check("the week before has its own; thirty days ago and a cancelled one are in neither",
+              decided() == two, str(decided()))
+
+        # Re-asserting `pending` is no new question; reopening an answered one is.
+        d_again = mk_decision(d_bot, "", about, "Asked twice?", D_ID)
+        set_status(d_bot, d_again, "pending")
+        place_status_events(d_again, ago(8), ago(3))
+
+        def since(client, nid: str) -> str | None:
+            r = client.get("/api/workitems", params={"type": "decision", "include_status_since": 1})
+            return {i["id"]: i["status_since"] for i in r.json()["items"]}.get(nid, "not listed")
+
+        check("status_since: the wait began when it was asked, not when `pending` was said again",
+              since(decider, d_again) == ago(8).isoformat(), str(since(decider, d_again)))
+        answer(decider, dcsrf, d_again)
+        place_status_events(d_again, ago(8), ago(3), ago(2))
+        three = {"answered": {"current": 2, "previous": 1},
+                 "median_wait_seconds": {"current": (19 + 6) * 86400 // 2, "previous": 6 * 3600}}
+        check("...and its wait counts from then too: the median of 19 and 6 days", decided() == three, str(decided()))
+        set_status(decider, d_again, "pending", dcsrf)
+        place_status_events(d_again, ago(8), ago(3), ago(2), ago(1, 5))
+        check("reopened, its answer is gone and it counts as nothing", decided() == two, str(decided()))
+        check("...and status_since is the reopening", since(decider, d_again) == ago(1, 5).isoformat(),
+              str(since(decider, d_again)))
+        answer(decider, dcsrf, d_again)
+        place_status_events(d_again, ago(8), ago(3), ago(2), ago(1, 5), ago(1, 2))
+        full = {"answered": {"current": 2, "previous": 1},
+                "median_wait_seconds": {"current": (19 * 86400 + 3 * 3600) // 2, "previous": 6 * 3600}}
+        check("answered again, it counts once, and its wait is the three hours since the reopening",
+              decided() == full, str(decided()))
+        check("the person's agent reads the same numbers", stats(d_bot) == stats(decider), str(stats(d_bot))[:300])
+        r = decider.get("/api/workitems", params={"type": "decision"})
+        check("without include_status_since the listing carries no such field",
+              r.json()["items"] and all("status_since" not in i for i in r.json()["items"]), r.text[:200])
+
+        # Somebody else's decision, through its whole life, about the very same task.
+        before = {"decider": stats(decider), "owner": stats(owner), "agent": stats(d_bot)}
+        same: list[str] = []
+
+        def unchanged(step: str) -> None:
+            after = {"decider": stats(decider), "owner": stats(owner), "agent": stats(d_bot)}
+            # The owner's and the agent's own writes are not what is tested here.
+            same.extend(f"{step}: {k}" for k in after if after[k]["decisions"] != before[k]["decisions"]
+                        or after[k]["tasks_done"] != before[k]["tasks_done"])
+
+        theirs_id = mk_decision(owner, ocsrf, about, "Somebody else's?", Q_ID)
+        unchanged("filed")
+        answer(other, qcsrf, theirs_id)
+        unchanged("answered")
+        check("the fixture: it does count for its own person", stats(other)["decisions"]["answered"]["current"] == 1,
+              str(stats(other)["decisions"]))
+        set_status(other, theirs_id, "pending", qcsrf)
+        unchanged("reopened")
+        answer(other, qcsrf, theirs_id, "cancelled")
+        unchanged("cancelled")
+        check("somebody else's decision changes nobody else's numbers at any step, an instance owner's included",
+              not same, "; ".join(same))
+        check("...and nobody else is told it exists by status_since",
+              since(decider, theirs_id) == "not listed" and since(owner, theirs_id) == "not listed")
+
+        # The project's rule on top: the person's own, in a project they lose sight of.
+        with app.session() as s:
+            s.add(NodeVisibility(node_id="S-PUB", visibility=models_auth.VISIBILITY_PRIVATE))
+            s.commit()
+        check("their own decisions in a project they cannot see are not counted", decided() == NO_DECISIONS,
+              str(decided()))
+        with app.session() as s:
+            s.add(NodeGrant(node_id="S-PUB", user_id=D_ID))
+            s.commit()
+        check("...and are again once it is granted, so the rule is the reason", decided() == full, str(decided()))
     finally:
         DB.stop()
 

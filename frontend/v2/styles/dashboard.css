@@ -38,6 +38,43 @@
 .mt-id { flex: none; font-size: calc(11px * var(--ui-scale)); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .mt-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* A row of two lines: the question over what it concerns, or the task over what it waits on. */
+.mt-list.two-line { --mt-line: calc(20px * var(--ui-scale)); --mt-row: calc(var(--mt-line) * 2 + 8px); }
+.mt-list.two-line > li { height: var(--mt-row); }
+.two-line .mt-row { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+.two-line .mt-row > .mt-name { flex: none; line-height: var(--mt-line); }
+.mt-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: var(--mt-line);
+  font-size: calc(11.5px * var(--ui-scale)); color: var(--ink-soft); }
+.mt-age { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.wd-pair { display: flex; flex-direction: column; justify-content: center; }
+.two-line .wd-pair .mt-row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; height: var(--mt-line); }
+.two-line .wd-pair .mt-name { flex: 1 1 auto; }
+.wd-pair .wd-question { padding-left: 24px; gap: 6px; color: var(--ink-soft); }
+.wd-arrow { flex: none; color: var(--wait); font-weight: 700; }
+
+/* Flow and agents: two figures, one bar per day, and a line per agent. */
+.flow-fig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
+.flow-chart ~ .flow-fig { margin-top: 12px; }
+.flow-fig b { font-size: calc(20px * var(--ui-scale)); }
+.flow-rest { margin-left: auto; font-size: calc(11.5px * var(--ui-scale)); color: var(--ink-soft); }
+.flow-note { margin: 2px 0 0; font-size: calc(11.5px * var(--ui-scale)); color: var(--ink-soft); }
+.flow-chart { display: block; width: 100%; height: auto; margin-top: 4px; }
+.flow-chart .hit { fill: transparent; }
+.flow-chart .before .bar { fill: var(--att-grey); }
+.flow-chart .now .bar { fill: var(--accent); }
+.flow-chart g:hover .hit { fill: var(--panel-2); }
+.flow-chart line { stroke: var(--line-strong); }
+.flow-chart text { fill: var(--ink-soft); font-size: calc(11px * var(--ui-scale)); }
+.flow-keys { display: flex; font-size: calc(11px * var(--ui-scale)); color: var(--ink-soft); padding-top: 4px; }
+.flow-keys span { flex: 1 1 50%; }
+.flow-keys span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: var(--att-grey); }
+.flow-keys .now::before { background: var(--accent); }
+.flow-agents { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 12px; }
+.flow-agents th { font-size: calc(11px * var(--ui-scale)); font-weight: 500; color: var(--ink-soft); text-align: left; }
+.flow-agents th, .flow-agents td { padding: 4px 0; border-top: 1px solid var(--line); }
+.flow-agents .num { width: 28%; text-align: right; font-variant-numeric: tabular-nums; }
+.flow-agents .agent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Phones: one column, the full width, over the graph like the work board. */
 @media (max-width: 760px) {
   .pane-dashboard { position: absolute; inset: 0; z-index: 2; }
