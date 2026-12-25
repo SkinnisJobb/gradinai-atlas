@@ -24,10 +24,9 @@ under ADR 0035 as amended by ADR 0049.
      URL, cookie or storage read. Every diagram already drawn: no script, no handler, no
      reference off the file. The CSP string itself has every directive rule 2 names and no
      `'unsafe-*'`, hash or nonce.
-  D. THE CONTENT IS IN THE HTML WITHOUT SCRIPT (criterion 3). Every section and subsection
-     heading of docs/site/content.md §2-§18, the tagline (the h1), every FAQ question and every
-     "What is ...?" explainer are in the static HTML's text; every diagram and screenshot slug
-     the other builders fill is referenced (screenshots with their 390 px crop).
+  D. THE CONTENT IS IN THE HTML WITHOUT SCRIPT (criterion 3). The sentences that say what Atlas
+     is, what it does not do yet and where its limits are, every section the menu points at, and
+     every screenshot with its phone and dark variants are in the static HTML.
 
 No database: each configuration is one child process (settings are read at import) that imports
 the app with an unreachable database URL and never calls startup, which is itself evidence that
@@ -57,7 +56,6 @@ import landing_site  # noqa: E402  (pure data)
 
 SITE = REPO / "frontend" / "landing-v2"
 V1 = REPO / "frontend" / "landing.html"
-CONTENT = REPO / "docs" / "site" / "content.md"
 
 failures: list[str] = []
 
@@ -199,7 +197,7 @@ def parse_csp(value: str) -> dict:
 v2_bytes = (SITE / "index.html").read_bytes()
 files = list(landing_site.SITE_FILES)
 odd = [["GET", "/site/index.html", JSON], ["GET", "/site/not-listed.css", JSON],
-       ["GET", "/site/../backend/auth.py", JSON], ["GET", "/site/img/diagrams/", JSON],
+       ["GET", "/site/../backend/auth.py", JSON], ["GET", "/site/img/map/", JSON],
        ["POST", "/site/landing.css", JSON],
        ["GET", "/site/landing.css", {"Accept": "application/json", "Authorization": "Bearer not-a-token"}]]
 reqs_b = [["GET", "/", HTML], ["HEAD", "/", HTML]] + [["GET", landing_site.SITE_PREFIX + f, JSON]
@@ -254,7 +252,7 @@ if len(r) == len(reqs_b):
             for (m, p, hh), x in zip(odd, r[3 + len(files):])}
     check("an unlisted /site/ path stays gated (401), index.html is not served twice",
           rest.get("GET /site/index.html") == 401 and rest.get("GET /site/not-listed.css") == 401
-          and rest.get("GET /site/img/diagrams/") == 401, str(rest))
+          and rest.get("GET /site/img/map/") == 401, str(rest))
     check("a traversal is refused (401 or 404)", rest.get("GET /site/../backend/auth.py") in (401, 404), str(rest))
     # A bad Bearer is resolved against the token table, which this run has no database for: 401
     # with one (verify_system_node.py proves that shape for /docs), 503 without. Never 200.
@@ -266,7 +264,7 @@ if len(r) == len(reqs_b):
 
 # --------------------------------------------------------------------------- #
 print("=" * 78)
-print("C. no third party, no inline script: index.html, landing.css, landing.js, the diagrams")
+print("C. no third party, no inline script: index.html, landing.css, landing.js, the drawings")
 print("=" * 78)
 import ast  # noqa: E402
 
@@ -288,7 +286,7 @@ ALLOWED_LINKS = {"/", "/auth/login", "/auth/privacy", "/docs/"}
 REPO_URL = "https://github.com/SkinnisJobb/gradinai-atlas"
 REPO_LINKS = {REPO_URL} | {f"{REPO_URL}/blob/master/{p}" for p in (
     "CONTRIBUTING.md", "docs/oss/INSTALL.md", "docs/oss/CONFIG.md")}
-PREVIEW_FILE = "frontend/landing-v2/img/shots/board-whole.png"
+PREVIEW_FILE = "frontend/landing-v2/img/preview.png"
 PREVIEW_IMAGE = "https://github.com/SkinnisJobb/gradinai-atlas/raw/master/" + PREVIEW_FILE
 PUBLIC = landing_site.public_paths() | {"/favicon.ico"}
 URL_ATTRS = {"href", "src", "srcset", "poster", "action", "data", "formaction", "xlink:href", "background",
@@ -379,12 +377,14 @@ check("index.html: no inline script, inline style, handler, script URL, banned e
 own_text = html_text.replace(f'<meta property="og:image" content="{PREVIEW_IMAGE}">', "")
 for u in REPO_LINKS:
     own_text = own_text.replace(f'<a href="{u}">', "<a>").replace(f'<a class="button" href="{u}">', "<a>")
+    own_text = own_text.replace(f'<a class="second" href="{u}">', "<a>")
+own_text = own_text.replace(f"\ngit clone {REPO_URL} atlas\n", "\n")  # text in the install commands
 check("index.html: no URL off this origin (comments included) but the listed repository links and og:image",
       not OFF_ORIGIN.search(own_text), str(OFF_ORIGIN.findall(own_text)[:5]))
 check("the page links to the source repository, and every linked file is in this tree",
       REPO_URL in page.links and all((REPO / u.split("/blob/master/")[1]).is_file()
                                      for u in REPO_LINKS if "/blob/master/" in u))
-check("the link preview is one og:image, a screenshot that is in this tree",
+check("the link preview is one og:image, a picture that is in this tree",
       page.previews == [PREVIEW_IMAGE] and (REPO / PREVIEW_FILE).is_file(), str(page.previews))
 check("no {{PLACEHOLDER}} is left on the page", not re.search(r"\{\{\w+\}\}", html_text))
 bad_loads = [u for u in page.loads if u not in PUBLIC]
@@ -461,7 +461,7 @@ node = subprocess.run(["node", "--check", str(SITE / "landing.js")], capture_out
 check("landing.js parses (node --check)", node is not None and node.returncode == 0,
       "node not found" if node is None else node.stderr[-300:])
 
-svgs = sorted((SITE / "img" / "diagrams").glob("*.svg")) if (SITE / "img" / "diagrams").is_dir() else []
+svgs = sorted((SITE / "img").rglob("*.svg"))
 for svg in svgs:
     t = svg.read_text(encoding="utf-8", errors="replace")
     body = re.sub(r"\sxmlns(?::\w+)?\s*=\s*(['\"])[^'\"]*\1", "", t)  # namespace names are not requests
@@ -477,76 +477,53 @@ for svg in svgs:
     probs += [f"ref {u!r}" for u in refs if not (u.startswith("#") or u.startswith("data:image/"))]
     if OFF_ORIGIN.search(body):
         probs.append("off-origin URL " + OFF_ORIGIN.search(body).group(0))
-    check(f"diagram {svg.name}: no script, no handler, no reference outside the file", not probs, "; ".join(probs))
-print(f"  note: {len(svgs)} diagram(s) on disk checked")
-# A diagram's frame is its own viewBox: the img/source width and height reserve exactly the
+    check(f"drawing {svg.name}: no script, no handler, no reference outside the file", not probs, "; ".join(probs))
+print(f"  note: {len(svgs)} drawing(s) on disk checked")
+# A drawing's frame is its own viewBox: the img/source width and height reserve exactly the
 # drawing's shape, so the text below never moves when it arrives.
 frames = {}
 for a in page.imgs + page.sources:
     url = a.get("src") or a.get("srcset", "").split()[0] if (a.get("src") or a.get("srcset")) else ""
-    if url.startswith("/site/img/diagrams/"):
+    if url.startswith("/site/img/map/"):
         frames[url] = (a.get("width"), a.get("height"))
 mismatch = []
 for svg in svgs:
     vb = re.search(r'viewBox\s*=\s*"\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)', svg.read_text(encoding="utf-8"))
     want = (str(int(float(vb.group(1)))), str(int(float(vb.group(2))))) if vb else None
-    got = frames.get("/site/img/diagrams/" + svg.name)
+    got = frames.get("/site/img/map/" + svg.name)
     if got is not None and got != want:
         mismatch.append(f"{svg.name}: page {got}, viewBox {want}")
-check("each drawn diagram's width and height on the page are its viewBox",
-      not mismatch and len(frames) == len(landing_site.DIAGRAMS), "; ".join(mismatch) or str(len(frames)))
+check("each drawing's width and height on the page are its viewBox",
+      not mismatch and len(frames) == len(landing_site.MAPS), "; ".join(mismatch) or str(len(frames)))
 
 # --------------------------------------------------------------------------- #
 print("=" * 78)
-print("D. the content is in the HTML without script (docs/site/content.md)")
+print("D. the content is in the HTML without script")
 print("=" * 78)
 
 
 def norm(s: str) -> str:
-    s = s.replace("**", "").replace("`", "").replace("’", "'").replace("“", '"').replace("”", '"')
-    return " ".join(s.split()).strip()
+    return " ".join(s.replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').split())
 
 
 page_text = norm(" ".join(page.text))
-if not CONTENT.exists():
-    # The site drafts are not in every tree; the page checks below need none of them.
-    print("SKIP the content.md headings, tagline, FAQ and explainers are in the HTML: "
-          "docs/site/content.md is not in this tree")
-else:
-    md = CONTENT.read_text(encoding="utf-8")
-    body_md = md.split("\n## 19.", 1)[0]
-    heads = []
-    for m in re.finditer(r"^(##|###) (.+)$", body_md, re.M):
-        title = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", m.group(2).strip())
-        if title != "Hero":
-            heads.append(norm(title))
-    html_heads = {norm(t) for _, t in page.headings}
-    missing_heads = [h for h in heads if h not in html_heads]
-    check("every section and subsection heading of content.md §2-§18 is a heading in the HTML",
-          heads and not missing_heads, str(missing_heads))
-    print(f"  ({len(heads)} headings compared)")
-    tag_m = re.search(r"^> \*\*(A plan .+?)\*\*$", md, re.M)
-    h1 = [t for lvl, t in page.headings if lvl == 1]
-    check("the tagline (variant A) is the h1", bool(tag_m) and h1 == [norm(tag_m.group(1))], str(h1))
-    faq = re.findall(r"^\*\*(.+\?)\*\*$", body_md.split("## 18. FAQ", 1)[-1], re.M)
-    missing_faq = [q for q in faq if norm(q) not in html_heads]
-    check("every FAQ question is a heading in the HTML", faq and not missing_faq, str(missing_faq))
-    explainers = re.findall(r"^> \*\*(What (?:is|are) [^*]+\?)\*\*", md, re.M)
-    missing_ex = [e for e in explainers if norm(e) not in page_text]
-    check("every 'What is ...?' explainer is in the page text", explainers and not missing_ex, str(missing_ex))
-for phrase in ("A plan your agents work from.", "Atlas is where a team and its AI agents plan and track the work together",
-               "Everything in this section is not built yet", "This design is agreed but not built yet"):
-    check(f"the static text says: {phrase[:60]!r}", norm(phrase) in page_text)
+# What Atlas is, and the claims a reader must never lose: what is not built, what is alpha, what
+# Atlas does not protect against. Changing one of these is a decision, not a copy edit.
+for phrase in ("Atlas is where a team and its AI agents plan and track the work together",
+               "What is MCP?", "In alpha.", "Not built yet", "An MCP tool for filing decisions",
+               "Atlas cannot protect you from someone with root on the machine",
+               "What your agent sends to its own model provider is up to the agent"):
+    check(f"the static text says: {phrase[:60]!r}", phrase in page_text)
 check("no copyright line", not re.search(r"(?i)copyright|©|&copy;", html_text))
 loads = set(page.loads)
-miss_d = [s for s in landing_site.DIAGRAMS if f"/site/img/diagrams/{s}.svg" not in loads]
-miss_s = [s for s in landing_site.SHOTS
-          if f"/site/img/shots/{s}.png" not in loads or f"/site/img/shots/{s}-390.png" not in loads]
-check("every diagram slug is on the page", not miss_d, str(miss_d))
-check("every screenshot slug is on the page, with its 390 px crop", not miss_s, str(miss_s))
-check("each picture sits in a <figure> with a caption (a missing file keeps its caption)",
-      html_text.count("<figure") == html_text.count("<figcaption>")
-      and html_text.count("<figure") >= len(landing_site.DIAGRAMS) + len(landing_site.SHOTS))
+unused = [f for f in landing_site.SITE_FILES if landing_site.SITE_PREFIX + f not in loads]
+check("every listed site file is on the page (nothing is public without a use)", not unused, str(unused))
+absent = [f for f in landing_site.SITE_FILES if not (SITE / f).is_file()]
+check("every listed site file is in this tree", not absent, str(absent))
+stray = sorted({str(f.relative_to(SITE)).replace(os.sep, "/") for f in (SITE / "img").rglob("*") if f.is_file()}
+               - set(landing_site.SITE_FILES) - {"img/preview.png"})
+check("no picture in the tree is left out of the list", not stray, str(stray))
+check("each <figure> has one caption", html_text.count("<figure") == html_text.count("<figcaption>") >= len(landing_site.SHOTS))
 
 # --------------------------------------------------------------------------- #
 print("=" * 78)

@@ -5,7 +5,7 @@ only when `ATLAS_LANDING=v2`, `routers/landing.py` serves exactly `SITE_FILES` a
 else, and `verify_landing_v2.py` checks that the page references nothing outside this list.
 
 The site lives in `frontend/landing-v2/`. Its URL prefix is `SITE_PREFIX`, so
-`frontend/landing-v2/img/diagrams/roadmap.svg` is served at `/site/img/diagrams/roadmap.svg`.
+`frontend/landing-v2/img/map/terrain.svg` is served at `/site/img/map/terrain.svg`.
 `index.html` is NOT in the list: it is served at `/` by `routers/assets.root`, never at a
 second address.
 
@@ -19,25 +19,20 @@ from __future__ import annotations
 #: The URL prefix the site's own files are served under.
 SITE_PREFIX = "/site/"
 
-#: Diagrams: first-party SVG, one per section (docs/site/content.md §19). All are drawn 400 units
-#: wide and portrait, except the hero (800 wide), which has a 400-wide variant for phones.
-DIAGRAMS = (
-    "hero-one-plan", "hero-one-plan-narrow", "problem-before-after", "hierarchy-tree", "decide-approve", "plan-on-top",
-    "context-ask-open", "search-merge", "rules-down-work-up", "agent-key", "access-projects",
-    "guardrails", "how-it-works", "roadmap", "getting-started",
-)
+#: The map the page is drawn on, made by tools/site/draw_map.py. Towns, roads and labels are HTML
+#: and inline SVG in index.html, so they are text.
+MAPS = ("terrain",)
 
-#: Screenshots from the seeded demo install: `<slug>.png` (wide) and `<slug>-390.png` (phone).
-SHOTS = (
-    "backlog-view", "history-tab", "proposal-overview", "board-whole", "my-tasks",
-    "fresh-seed-graph", "docs-tab",
-)
+#: Screenshots from the seeded demo install (tools/site/README.md): `<slug>.png` (wide) and
+#: `<slug>-390.png` (phone), each also as `-dark`.
+SHOTS = ("board-whole", "decision-item", "fresh-seed-graph")
+SHOT_VARIANTS = ("", "-390", "-dark", "-390-dark")
 
 #: Every file the site serves besides index.html, relative to frontend/landing-v2/.
 SITE_FILES = (
     ("landing.css", "landing.js")
-    + tuple("img/diagrams/%s.svg" % s for s in DIAGRAMS)
-    + tuple("img/shots/%s%s.png" % (s, w) for s in SHOTS for w in ("", "-390"))
+    + tuple("img/map/%s.svg" % s for s in MAPS)
+    + tuple("img/shots/%s%s.png" % (s, w) for s in SHOTS for w in SHOT_VARIANTS)
 )
 
 #: Media types by extension, set explicitly so no platform's mimetypes table decides them.
