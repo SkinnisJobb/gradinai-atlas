@@ -152,6 +152,7 @@ em{font-style:normal;color:var(--brown);font-size:14.5px;white-space:nowrap}
 .three .view{border:1px solid var(--line)}
 .three .town{font-size:14px}.three .town::before{width:15px;height:15px;left:-7.5px;top:-7.5px;border-width:3px}
 .three .road path{stroke-width:2.5}
+.three .at-payments b{left:0;top:13px;transform:translateX(-50%)}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;margin-top:52px;font-size:16px;line-height:1.5}
 .facts li{border-top:2px solid var(--ink);padding-top:14px}
 
@@ -204,9 +205,11 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 26px}
   body{font-size:16.5px}
   .hero .view{aspect-ratio:91/84}.hero .sheet{top:-7%}
   .town{font-size:14px}.town::before{width:15px;height:15px;left:-7.5px;top:-7.5px;border-width:3px}
+  .at-payments b{left:0;top:13px;transform:translateX(-50%)}
   .hero .n1{display:none}.at-accounts b{transform:translateX(-62%)}.note{font-size:14px;padding:8px 11px}.n2{transform:translateX(-120px)}.n2::after{left:117px}
   .panel{padding:26px 22px;margin-inline:20px}
   .work,.answer{padding:24px 20px}.cards li{grid-template-columns:94px minmax(0,1fr)}.cards span{grid-column:2}.facts{grid-template-columns:1fr}
   dl div{grid-template-columns:1fr}
   .term{font-size:13px;padding:18px 16px}
 }
+code{font:.92em var(--mono)}
