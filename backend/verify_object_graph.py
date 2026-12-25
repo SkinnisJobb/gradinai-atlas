@@ -44,9 +44,9 @@ from sqlalchemy import func, select
 # fixture creates none, so this is dead against the fixture -- it matters
 # when this script is pointed at a database that still holds file-backed
 # rows. Env-overridable so that case is not pinned to one machine; the
-# default is where the planning repo lives on the owner's workstation.
-AGENTPLANNINGSETUP_ROOT = os.environ.get(
-    "ATLAS_PLANNING_ROOT", r"C:\Projects\AgentPlanningSetup")
+# default is no planning repo.
+PLANNING_ROOT = os.environ.get(
+    "ATLAS_PLANNING_ROOT", "")
 
 
 # Must be resolved BEFORE `import app` — app.py reads ATLAS_DB_URL at module
@@ -217,7 +217,7 @@ def main() -> None:
         git_backed = [n for n in all_nodes if models_graph.origin_is_git_value(n.origin)]
         bad_source = []
         for n in git_backed:
-            full = os.path.join(AGENTPLANNINGSETUP_ROOT, n.source.replace("/", os.sep)) if n.source else ""
+            full = os.path.join(PLANNING_ROOT, n.source.replace("/", os.sep)) if n.source else ""
             if not n.source or not os.path.isfile(full):
                 bad_source.append((n.id, n.source))
         check("every GIT-origin node names a source file that exists",

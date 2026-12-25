@@ -1184,7 +1184,7 @@ function renderBindingSection(node) {
 // Node docs[] entries rooted at "docs/nodes/" are clickable: fetch the
 // allowlisted markdown from /api/node/<id>/doc, render it with marked, and
 // draw any ```mermaid fenced blocks as inline SVG with mermaid. Cross-repo/
-// external doc paths (e.g. an ADR in AgentPlanningSetup) are never fetched —
+// external doc paths (e.g. an ADR in another repo) are never fetched —
 // they're tagged "external" and stay non-clickable text.
 var DOC_INTERNAL_PREFIX = "docs/nodes/";
 var markedConfigured = false;

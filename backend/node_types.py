@@ -139,7 +139,7 @@ NODE_TYPE_SEEDS: dict[str, dict] = {
     "epic": {
         "attributes_schema": _BACKLOG_ATTRS_SCHEMA,
         "rank": 0,
-        "agent_instructions": "A top-level body of work in the AgentPlanningSetup backlog. "
+        "agent_instructions": "A top-level body of work in the backlog. "
                                "Contains stories via `contains` edges.",
         "status": "approved",
         "family": "workitem",

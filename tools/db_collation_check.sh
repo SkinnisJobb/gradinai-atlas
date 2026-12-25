@@ -12,7 +12,7 @@
 #               ALTER DATABASE ... REFRESH COLLATION VERSION, then check again.
 #   --blocking  with --fix: plain REINDEX DATABASE (takes locks) instead of CONCURRENTLY.
 #
-# Run it on the host that runs the containers:  ssh <host> 'cd ~/project-atlas && bash tools/db_collation_check.sh'
+# Run it on the host that runs the containers:  ssh <host> 'cd <checkout> && bash tools/db_collation_check.sh'
 #
 # WHY. Text indexes are sorted by the C library's collation rules (glibc, for the default libc
 # provider). A new Debian release under the same Postgres major brings a new glibc: Debian 12

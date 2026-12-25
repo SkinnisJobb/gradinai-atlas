@@ -84,7 +84,7 @@ import distribution  # noqa: E402
 import system_node  # noqa: E402
 
 #: The edge types a fresh boot writes on its own (STORY-oss-23 A3b), derived from the
-#: distribution's default seed profile: `homelab` (project-atlas's copy) writes v0 rows and no
+#: distribution's default seed profile: `homelab` (the original install's copy) writes v0 rows and no
 #: graph edge, so this is empty and every check below reads exactly as before; any other
 #: profile seeds the system node set on a fresh graph (`system_node.seed`), whose edges are
 #: `system_node.ALL_EDGES`. Those types legitimately carry rows from the first boot.

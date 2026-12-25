@@ -6,7 +6,7 @@ ADR 0029 — mark the 5 `attributes.docs[]` entries that do not resolve under
 >>> unreachable and this script is a no-op against live: the three `doc-*`
 >>> nodes were DELETED when the `doc` type was retired (their pointers moved
 >>> onto `atlas-docs` / `atlas` / the organisation node), and the two surviving entries
->>> were repointed off the `AgentPlanningSetup/` prefix that ADR 0031 split
+>>> were repointed off the `planning-repo/` prefix that ADR 0031 split
 >>> apart. It is kept as the record of a migration that already ran.
 >>>
 >>> It is SAFE to run — it matches on `(node_id, path)` and only ever SETS
@@ -23,10 +23,10 @@ the yaml since. This script is the other half: it PATCHes the five live
 `node.attributes` rows directly, the same content the yaml now carries.
 
 THE FIVE, AND WHY EACH ONE (ADR 0029 "The 5 entries that do not resolve"):
-  - skill-homelab-ops     -> AgentPlanningSetup/.claude/agents/homelab-ops.md
-  - goal-live-object-graph -> AgentPlanningSetup/docs/adr/0019-...md
-  - doc-node-doc-standard -> AgentPlanningSetup/docs/adr/0020-...md
-  - doc-company-bridge    -> C:/Projects/bridge/company-atlas-bridge.md
+  - skill-homelab-ops     -> planning-repo/.claude/agents/homelab-ops.md
+  - goal-live-object-graph -> planning-repo/docs/adr/0019-...md
+  - doc-node-doc-standard -> planning-repo/docs/adr/0020-...md
+  - doc-org-bridge        -> /srv/bridge/org-bridge.md
   - doc-atlas-readme      -> README.md (the one genuine anomaly — an in-repo
     file the `docs/nodes/` convention excludes; ADR 0029 resolves it by
     marking external rather than moving it)
@@ -78,10 +78,10 @@ import settings  # noqa: E402
 # path", so a future genuinely-external entry someone forgets to add here
 # is left alone rather than silently swept up.
 TARGETS: dict[str, str] = {
-    "skill-homelab-ops": "AgentPlanningSetup/.claude/agents/homelab-ops.md",
-    "goal-live-object-graph": "AgentPlanningSetup/docs/adr/0019-atlas-typed-object-graph-world-model.md",
-    "doc-node-doc-standard": "AgentPlanningSetup/docs/adr/0020-atlas-node-documentation-standard.md",
-    "doc-company-bridge": "C:/Projects/bridge/company-atlas-bridge.md",
+    "skill-homelab-ops": "planning-repo/.claude/agents/homelab-ops.md",
+    "goal-live-object-graph": "planning-repo/docs/adr/0019-atlas-typed-object-graph-world-model.md",
+    "doc-node-doc-standard": "planning-repo/docs/adr/0020-atlas-node-documentation-standard.md",
+    "doc-org-bridge": "/srv/bridge/org-bridge.md",
     "doc-atlas-readme": "README.md",
 }
 

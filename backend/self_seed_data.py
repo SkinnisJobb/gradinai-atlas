@@ -1306,7 +1306,7 @@ PROFILE = {
                         "\n"
                         "**Nothing at boot reads a markdown file or the world manifest, and nothing deletes or overwrites a graph\n"
                         "row because a file said so.** Until 2026-08-11 two reconcilers ran here — one over\n"
-                        "`AgentPlanningSetup/backlog`, one over `world_manifest.yaml` — and re-derived the node/edge store from\n"
+                        "the planning repo's backlog, one over `world_manifest.yaml` — and re-derived the node/edge store from\n"
                         "those files on every restart. The data now lives in Postgres and Atlas is authoritative for it,\n"
                         "so `ingest_graph.py`, `ingest_world.py` and `ingest_backlog.py` are\n"
                         "deleted, along with the PROTECT / `git_snapshot` / divergence machinery that existed to stop a file\n"

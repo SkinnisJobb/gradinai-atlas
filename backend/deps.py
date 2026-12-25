@@ -407,7 +407,7 @@ def _trim_prose(d: dict, prose: str | None) -> dict:
 # UNTIL TASK-1056 (STORY-atlas-retire-status-roundtrip) this route had two
 # branches: an atlas-origin node's status was written directly, but a
 # git-origin node's click landed in a separate `status_override` overlay row,
-# because the backlog markdown in AgentPlanningSetup used to be the source of
+# because the backlog markdown in the planning repo used to be the source of
 # truth for a workitem's status and Atlas genuinely could not write it. That
 # stopped being true on 2026-08-10 (TASK-1052 — every workitem is atlas-origin
 # in Postgres now), and the table had been provably empty for a full day
@@ -845,7 +845,7 @@ def _result_heading_display(heading: str) -> str:
 # roundtrip). It answered "board clicks that have not reached git yet"; there
 # is no git for a click to reach any more (status_override is gone), so the
 # concept had no referent and the route could only ever return
-# `{"count": 0}`. Its only consumer, `AgentPlanningSetup/scripts/
+# `{"count": 0}`. Its only consumer, the planning repo's `scripts/
 # apply-board-status.py`, is deleted by TASK-1057 in the same story.
 
 

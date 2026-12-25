@@ -35,7 +35,7 @@ Configuration: `ATLAS_RBAC=projects`, `ATLAS_DEFAULT_PROJECT_VISIBILITY=private`
      writes nothing; switching RBAC off in process restores today's rule (a
      member's delete succeeds again).
   F. THE INSTANCE ADMIN BINDS WITHOUT SEEING (TASK-1367, ADR 0041 §8). With the
-     work install's `ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER=false`, an owner
+     organisation install's `ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER=false`, an owner
      session lists a private project it holds no role on in
      `GET /api/access/projects` (id, name, type, visibility, bindings: no prose)
      and binds roles on it, while `/api/node`, its child and `/api/search` still

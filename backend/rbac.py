@@ -63,7 +63,7 @@ THE MODEL, in the order a request meets it:
      binds the creating PERSON `owner` on it, in the same transaction: a person
      is bound themself, an agent its linked person (`person_user_id`, ADR 0034),
      never the agent. An unlinked agent has no person to bind and is refused
-     (`root_creator`). Without this, the work install (private by default, no
+     (`root_creator`). Without this, an organisation install (private by default, no
      implicit instance owner) answered 201 and then 404 on the next read: the
      root was its own private project and nobody held a role on it.
      AN EDIT CAN MAKE A ROOT TOO (the last parent or binding is removed, a node

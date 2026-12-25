@@ -20,8 +20,8 @@ test("a status chip's class is the normalised word, and anything else is unknown
 });
 
 test("the GitHub link is pinned to the synced commit, and absent without a repo", () => {
-  assert.equal(githubUrl({ repo: "o/project-atlas", path: "docs/adr/0041-x y.md", commit: "abc123" }),
-    "https://github.com/o/project-atlas/blob/abc123/docs/adr/0041-x%20y.md");
+  assert.equal(githubUrl({ repo: "o/example-repo", path: "docs/adr/0041-x y.md", commit: "abc123" }),
+    "https://github.com/o/example-repo/blob/abc123/docs/adr/0041-x%20y.md");
   assert.equal(githubUrl({ repo: "o/r", path: "docs/adr/a.md", commit: null }),
     "https://github.com/o/r/blob/HEAD/docs/adr/a.md");
   assert.equal(githubUrl({ repo: null, path: "docs/adr/a.md" }), null);

@@ -13,7 +13,7 @@ names for them (`settings.DEFAULT_SEED_PROFILE` and the rest). An environment
 variable overrides each one, so an install never edits this file; the one without a
 variable is the v0 `Component.owner` default, a role word on a table that is off here.
 
-THIS COPY IS THE PUBLIC ONE. In project-atlas it lives at
+THIS COPY IS THE PUBLIC ONE. In the original install's tree it lives at
 `tools/carve/overlay/backend/distribution.py` and nothing imports it from there;
 the carve-out manifest overlays it onto `backend/distribution.py` in the exported
 tree, replacing the homelab copy whole. Its values describe no install:
@@ -37,7 +37,7 @@ file is read at its import.
 """
 from __future__ import annotations
 
-#: Which copy this is. `neutral` here, `homelab` in project-atlas's own copy. Read
+#: Which copy this is. `neutral` here, `homelab` in the original install's own copy. Read
 #: only by the verify scripts, to decide which pins apply; the product never branches on it.
 NAME = "neutral"
 
