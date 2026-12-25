@@ -14,7 +14,8 @@ under ADR 0035 as amended by ADR 0049.
      answers 404 (not 401); any other `/site/` path, a traversal, a POST and a bad Bearer stay
      refused.
   C. THE PAGE LOADS NOTHING FROM ANYONE ELSE AND RUNS NO INLINE SCRIPT (the website story's
-     criterion 2). index.html: no URL off this origin anywhere, every <script> has a same-origin
+     criterion 2). index.html: no URL off this origin except the exact links to the source
+     repository and the one link-preview picture, none of them loaded by the page, every <script> has a same-origin
      src and no body, no inline <style>, no style= attribute, no on*= handler, no javascript: URL,
      no frame/object/embed/form/base/meta refresh, every loaded file is a listed public path, every
      image has alt, width and height, one h1 and no skipped heading level, no noindex.
@@ -282,6 +283,13 @@ check("PAGE_CSP has no 'unsafe-*', hash or nonce", not re.search(r"unsafe-|'sha\
 #: https:// port") names a scheme, not a place, and is allowed.
 OFF_ORIGIN = re.compile(r"(?i)\b(?:https?|ftp|wss?)://[\w.-]|(?<![:\w/])//[\w-]+(?:\.[\w-]+)+")
 ALLOWED_LINKS = {"/", "/auth/login", "/auth/privacy", "/docs/"}
+#: The only addresses off this origin the page may name, as whole strings: links a reader clicks,
+#: and the og:image a preview service reads. Neither is fetched by a browser showing the page.
+REPO_URL = "https://github.com/SkinnisJobb/gradinai-atlas"
+REPO_LINKS = {REPO_URL} | {f"{REPO_URL}/blob/master/{p}" for p in (
+    "CONTRIBUTING.md", "docs/oss/INSTALL.md", "docs/oss/CONFIG.md")}
+PREVIEW_FILE = "frontend/landing-v2/img/shots/board-whole.png"
+PREVIEW_IMAGE = "https://github.com/SkinnisJobb/gradinai-atlas/raw/master/" + PREVIEW_FILE
 PUBLIC = landing_site.public_paths() | {"/favicon.ico"}
 URL_ATTRS = {"href", "src", "srcset", "poster", "action", "data", "formaction", "xlink:href", "background",
              "cite", "longdesc", "manifest", "ping"}
@@ -294,6 +302,7 @@ class Page(HTMLParser):
         self.problems: list[str] = []
         self.loads: list[str] = []        # files the browser fetches
         self.links: list[str] = []        # navigation targets
+        self.previews: list[str] = []     # og:image, read by preview services only
         self.imgs: list[dict] = []
         self.sources: list[dict] = []
         self.headings: list[tuple[int, str]] = []
@@ -321,6 +330,8 @@ class Page(HTMLParser):
             self.problems.append("<meta http-equiv=refresh>")
         if tag == "meta" and "noindex" in a.get("content", "").lower():
             self.problems.append("noindex")
+        if tag == "meta" and a.get("property") == "og:image":
+            self.previews.append(a.get("content", ""))
         if tag == "script":
             if not a.get("src"):
                 self.problems.append("<script> without src (inline script)")
@@ -364,16 +375,27 @@ page = Page()
 page.feed(html_text)
 check("index.html: no inline script, inline style, handler, script URL, banned element or noindex",
       not page.problems, "; ".join(page.problems[:8]))
-check("index.html: no URL off this origin anywhere in the file (comments included)",
-      not OFF_ORIGIN.search(html_text), str(OFF_ORIGIN.findall(html_text)[:5]))
+# Remove exactly the allowed attributes, then the old rule holds for everything that is left.
+own_text = html_text.replace(f'<meta property="og:image" content="{PREVIEW_IMAGE}">', "")
+for u in REPO_LINKS:
+    own_text = own_text.replace(f'<a href="{u}">', "<a>").replace(f'<a class="button" href="{u}">', "<a>")
+check("index.html: no URL off this origin (comments included) but the listed repository links and og:image",
+      not OFF_ORIGIN.search(own_text), str(OFF_ORIGIN.findall(own_text)[:5]))
+check("the page links to the source repository, and every linked file is in this tree",
+      REPO_URL in page.links and all((REPO / u.split("/blob/master/")[1]).is_file()
+                                     for u in REPO_LINKS if "/blob/master/" in u))
+check("the link preview is one og:image, a screenshot that is in this tree",
+      page.previews == [PREVIEW_IMAGE] and (REPO / PREVIEW_FILE).is_file(), str(page.previews))
+check("no {{PLACEHOLDER}} is left on the page", not re.search(r"\{\{\w+\}\}", html_text))
 bad_loads = [u for u in page.loads if u not in PUBLIC]
 check("every file the page loads is a listed public path on this origin (or /favicon.ico)",
       not bad_loads and page.loads, str(bad_loads))
 check("it loads exactly one script, /site/landing.js, and one stylesheet, /site/landing.css",
       [u for u in page.loads if u.endswith(".js")] == ["/site/landing.js"]
       and [u for u in page.loads if u.endswith(".css")] == ["/site/landing.css"])
-bad_links = [u for u in page.links if not (u.startswith("#") and u[1:] in page.ids) and u not in ALLOWED_LINKS]
-check("every link is an in-page anchor that exists, or one of / /auth/login /auth/privacy /docs/",
+bad_links = [u for u in page.links if not (u.startswith("#") and u[1:] in page.ids) and u not in ALLOWED_LINKS | REPO_LINKS]
+check("every link is an in-page anchor that exists, or one of / /auth/login /auth/privacy /docs/, "
+      "or a listed repository link",
       not bad_links, str(bad_links))
 check("every image has a non-empty alt, a width and a height (no layout jump, no silent picture)",
       page.imgs and all(i.get("alt", "").strip() and i.get("width", "").isdigit() and i.get("height", "").isdigit()
