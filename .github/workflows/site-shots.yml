@@ -19,7 +19,7 @@
 #               again with -dark before .png
 #
 # Manual only. tools/site/README.md says how to trigger it and what to do with the artifact
-# (the PNGs are reviewed, then committed into frontend/landing-v2/img/shots/ by hand).
+# (the PNGs are reviewed, then committed into site/img/shots/ by hand).
 #
 # SECRETS. Every demo credential is generated in the job, in a 0700 directory under
 # $RUNNER_TEMP, one file each, as install-smoke does; steps pass files, never values. The one

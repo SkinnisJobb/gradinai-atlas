@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="same-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atlas: one shared map for your team and its AI agents</title>
 <meta name="description" content="Atlas is an open source, self-hosted server for teams that work with AI agents. It holds your systems, the work on them and the questions waiting for a person. People use a board, agents use MCP.">
@@ -9,16 +11,16 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Atlas: one shared map for your team and its AI agents">
 <meta property="og:description" content="Your systems, the work on them and the questions waiting for a person, in one place. Open source, on your own server.">
-<meta property="og:image" content="https://github.com/SkinnisJobb/gradinai-atlas/raw/master/frontend/landing-v2/img/preview.png">
-<link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/site/landing.css">
-<script src="/site/landing.js" defer></script>
+<meta property="og:image" content="https://github.com/SkinnisJobb/gradinai-atlas/raw/master/site/img/preview.png">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="landing.css">
+<script src="landing.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
-  <a class="brand" href="/"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path class="b1" d="M16 2c8 0 14 5 14 13s-5 15-14 15S2 24 2 16 8 2 16 2z"/><path class="b2" d="M17 7c5 0 8 3 8 8s-3 9-8 9-9-3-9-8 4-9 9-9z"/><path class="b3" d="M18 12c2 0 3 1 3 3s-1 4-3 4-4-1-4-3 2-4 4-4z"/></svg>Atlas</a>
+  <a class="brand" href="#main"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path class="b1" d="M16 2c8 0 14 5 14 13s-5 15-14 15S2 24 2 16 8 2 16 2z"/><path class="b2" d="M17 7c5 0 8 3 8 8s-3 9-8 9-9-3-9-8 4-9 9-9z"/><path class="b3" d="M18 12c2 0 3 1 3 3s-1 4-3 4-4-1-4-3 2-4 4-4z"/></svg>Atlas</a>
   <nav aria-label="On this page">
     <a href="#plan">The map</a>
     <a href="#task">How it works</a>
@@ -26,7 +28,7 @@
     <a href="#access">Access</a>
     <a href="#install">Install</a>
   </nav>
-  <a class="login" href="/auth/login">Log in</a>
+  <a class="login" href="https://github.com/SkinnisJobb/gradinai-atlas">GitHub</a>
 </header>
 
 <main id="main">
@@ -34,7 +36,7 @@
 <section class="hero" aria-labelledby="h">
   <div class="view">
     <div class="sheet">
-      <img src="/site/img/map/terrain.svg" alt="A drawn map of an island. Its towns are the parts of a web shop, with roads between them." width="1600" height="900">
+      <img src="img/map/terrain.svg" alt="A drawn map of an island. Its towns are the parts of a web shop, with roads between them." width="1600" height="900">
       <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true">
         <g class="road"><path d="M800 440C880 470 960 400 1095 412"/><path d="M1095 412C1180 430 1190 560 1285 632"/><path d="M1095 412C1010 380 990 300 905 195"/><path d="M905 195C960 150 1010 190 1075 165"/><path d="M1075 165C1200 110 1350 130 1480 235"/><path d="M1285 632C1350 680 1420 690 1470 655"/><path d="M1480 235C1560 380 1520 540 1470 655"/><path d="M800 440C780 540 800 610 880 655"/><path d="M880 655C1000 740 1180 740 1285 632"/></g>
         <g class="route"><path class="r1" pathLength="100" d="M800 440C880 470 960 400 1095 412C1010 380 990 300 905 195"/><path class="r2" pathLength="100" d="M800 440C780 540 800 610 880 655C1000 740 1180 740 1285 632"/></g>
@@ -91,7 +93,7 @@
   <div class="scoped">
     <div class="view crop" id="map">
       <div class="sheet">
-        <img src="/site/img/map/terrain.svg" alt="The same map of the web shop, closer." width="1600" height="900" loading="lazy">
+        <img src="img/map/terrain.svg" alt="The same map of the web shop, closer." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true">
           <g class="road"><path d="M800 440C880 470 960 400 1095 412"/><path d="M1095 412C1180 430 1190 560 1285 632"/><path d="M1095 412C1010 380 990 300 905 195"/><path d="M905 195C960 150 1010 190 1075 165"/><path d="M1075 165C1200 110 1350 130 1480 235"/><path d="M1285 632C1350 680 1420 690 1470 655"/><path d="M1480 235C1560 380 1520 540 1470 655"/><path d="M800 440C780 540 800 610 880 655"/><path d="M880 655C1000 740 1180 740 1285 632"/></g>
         </svg>
@@ -146,10 +148,10 @@
   </div>
   <figure class="wide">
     <picture>
-      <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="/site/img/shots/board-whole-390-dark.png" width="780" height="1040">
-      <source media="(max-width: 600px)" srcset="/site/img/shots/board-whole-390.png" width="780" height="1040">
-      <source media="(prefers-color-scheme: dark)" srcset="/site/img/shots/board-whole-dark.png" width="2640" height="1650">
-      <img src="/site/img/shots/board-whole.png" alt="The Atlas board: a graph of systems on the left, and work in columns by status on the right, grouped by epic." width="2640" height="1650" loading="lazy">
+      <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/shots/board-whole-390-dark.png" width="780" height="1040">
+      <source media="(max-width: 600px)" srcset="img/shots/board-whole-390.png" width="780" height="1040">
+      <source media="(prefers-color-scheme: dark)" srcset="img/shots/board-whole-dark.png" width="2640" height="1650">
+      <img src="img/shots/board-whole.png" alt="The Atlas board: a graph of systems on the left, and work in columns by status on the right, grouped by epic." width="2640" height="1650" loading="lazy">
     </picture>
     <figcaption>The real board, from a demo install.</figcaption>
   </figure>
@@ -170,10 +172,10 @@
     </div>
     <figure>
       <picture>
-        <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="/site/img/shots/decision-item-390-dark.png" width="780" height="1040">
-        <source media="(max-width: 600px)" srcset="/site/img/shots/decision-item-390.png" width="780" height="1040">
-        <source media="(prefers-color-scheme: dark)" srcset="/site/img/shots/decision-item-dark.png" width="1380" height="1724">
-        <img src="/site/img/shots/decision-item.png" alt="A decision on the board: the question, its options with one recommended, and a box for the answer." width="1380" height="1724" loading="lazy">
+        <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/shots/decision-item-390-dark.png" width="780" height="1040">
+        <source media="(max-width: 600px)" srcset="img/shots/decision-item-390.png" width="780" height="1040">
+        <source media="(prefers-color-scheme: dark)" srcset="img/shots/decision-item-dark.png" width="1380" height="1724">
+        <img src="img/shots/decision-item.png" alt="A decision on the board: the question, its options with one recommended, and a box for the answer." width="1380" height="1724" loading="lazy">
       </picture>
       <figcaption>“What should search do when the embedder is down?” A decision, waiting for Alex.</figcaption>
     </figure>
@@ -214,19 +216,19 @@
   </div>
   <div class="three">
     <figure>
-      <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="Alex’s map: all eight towns of the web shop." width="1600" height="900" loading="lazy">
+      <div class="view crop"><div class="sheet"><img src="img/map/terrain.svg" alt="Alex’s map: all eight towns of the web shop." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true"><g class="road"><path d="M800 440C880 470 960 400 1095 412"/><path d="M1095 412C1180 430 1190 560 1285 632"/><path d="M1095 412C1010 380 990 300 905 195"/><path d="M905 195C960 150 1010 190 1075 165"/><path d="M1075 165C1200 110 1350 130 1480 235"/><path d="M1285 632C1350 680 1420 690 1470 655"/><path d="M1480 235C1560 380 1520 540 1470 655"/><path d="M800 440C780 540 800 610 880 655"/><path d="M880 655C1000 740 1180 740 1285 632"/></g></svg>
         <span class="town at-gateway"></span><span class="town at-checkout"><b>Checkout</b></span><span class="town at-payments"><b>Payments</b></span><span class="town at-search"><b>Search</b></span><span class="town at-catalogue"></span><span class="town at-accounts"><b>Accounts</b></span><span class="town at-shipping"></span><span class="town at-orders"><b>Orders</b></span></div></div>
       <figcaption><b>Alex</b> is an editor on every project in the shop.</figcaption>
     </figure>
     <figure>
-      <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="The map Alex’s agent sees: the same eight towns." width="1600" height="900" loading="lazy">
+      <div class="view crop"><div class="sheet"><img src="img/map/terrain.svg" alt="The map Alex’s agent sees: the same eight towns." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true"><g class="road"><path d="M800 440C880 470 960 400 1095 412"/><path d="M1095 412C1180 430 1190 560 1285 632"/><path d="M1095 412C1010 380 990 300 905 195"/><path d="M905 195C960 150 1010 190 1075 165"/><path d="M1075 165C1200 110 1350 130 1480 235"/><path d="M1285 632C1350 680 1420 690 1470 655"/><path d="M1480 235C1560 380 1520 540 1470 655"/><path d="M800 440C780 540 800 610 880 655"/><path d="M880 655C1000 740 1180 740 1285 632"/></g></svg>
         <span class="town at-gateway"></span><span class="town at-checkout"><b>Checkout</b></span><span class="town at-payments"><b>Payments</b></span><span class="town at-search"><b>Search</b></span><span class="town at-catalogue"></span><span class="town at-accounts"><b>Accounts</b></span><span class="town at-shipping"></span><span class="town at-orders"><b>Orders</b></span></div></div>
       <figcaption><b>Alex’s agent</b> sees the same. With a read-only key it can look but change nothing.</figcaption>
     </figure>
     <figure>
-      <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="Sam’s map: only Search and Catalogue." width="1600" height="900" loading="lazy">
+      <div class="view crop"><div class="sheet"><img src="img/map/terrain.svg" alt="Sam’s map: only Search and Catalogue." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true"><g class="road"><path d="M905 195C960 150 1010 190 1075 165"/></g></svg>
         <span class="town at-search"><b>Search</b></span><span class="town at-catalogue"><b>Catalogue</b></span></div></div>
       <figcaption><b>Sam</b> has a role on two projects, Search and Catalogue. For Sam, nothing else exists.</figcaption>
@@ -280,14 +282,14 @@ docker compose up -d --build --wait
 docker compose exec -T atlas-api atlas-admin \
   user add you --role owner</pre>
       <p>The last command prints the password once, so run it in a terminal that is not logged. Then sign in, choose your own and connect your agent.</p>
-      <p class="go"><a class="button" href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/INSTALL.md">Read the install guide</a> <a class="second" href="/docs/">Open the handbook</a></p>
+      <p class="go"><a class="button" href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/INSTALL.md">Read the install guide</a> <a class="second" href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/README.md">Read the documentation</a></p>
     </div>
     <figure>
       <picture>
-        <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="/site/img/shots/fresh-seed-graph-390-dark.png" width="780" height="1040">
-        <source media="(max-width: 600px)" srcset="/site/img/shots/fresh-seed-graph-390.png" width="780" height="1040">
-        <source media="(prefers-color-scheme: dark)" srcset="/site/img/shots/fresh-seed-graph-dark.png" width="2000" height="1250">
-        <img src="/site/img/shots/fresh-seed-graph.png" alt="The graph on a new install: Atlas in the middle and its own parts around it." width="2000" height="1250" loading="lazy">
+        <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="img/shots/fresh-seed-graph-390-dark.png" width="780" height="1040">
+        <source media="(max-width: 600px)" srcset="img/shots/fresh-seed-graph-390.png" width="780" height="1040">
+        <source media="(prefers-color-scheme: dark)" srcset="img/shots/fresh-seed-graph-dark.png" width="2000" height="1250">
+        <img src="img/shots/fresh-seed-graph.png" alt="The graph on a new install: Atlas in the middle and its own parts around it." width="2000" height="1250" loading="lazy">
       </picture>
       <figcaption>A new install is not empty. It starts with a map of Atlas itself, documents included, and you add your own systems beside it. The picture shows the fuller version, <code>ATLAS_SEED=self</code>.</figcaption>
     </figure>
@@ -331,11 +333,10 @@ docker compose exec -T atlas-api atlas-admin \
   <p class="brand">Atlas</p>
   <nav aria-label="More">
     <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/INSTALL.md">Install guide</a>
-    <a href="/docs/">Handbook</a>
+    <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/README.md">Documentation</a>
     <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/CONFIG.md">Settings</a>
     <a href="https://github.com/SkinnisJobb/gradinai-atlas">GitHub</a>
-    <a href="/auth/privacy">Privacy</a>
-    <a href="/auth/login">Log in</a>
+    <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/RELEASES.md">Releases</a>
   </nav>
 </footer>
 </body>

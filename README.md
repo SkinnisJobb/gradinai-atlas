@@ -5,7 +5,7 @@
 Atlas is a self-hosted plan that a team and its AI agents share over
 [MCP](https://modelcontextprotocol.io): people see it on a board, agents read and write the same plan.
 
-![The Atlas board: a graph of the systems on the left, and the work on the selected part in columns by status on the right](frontend/landing-v2/img/shots/board-whole.png)
+![The Atlas board: a graph of the systems on the left, and the work on the selected part in columns by status on the right](site/img/shots/board-whole.png)
 
 It keeps one graph of everything being built (projects, systems, decisions and the epics, stories
 and tasks that change them) and shows it as a board in the browser.

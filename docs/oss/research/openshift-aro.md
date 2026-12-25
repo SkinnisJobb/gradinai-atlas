@@ -885,7 +885,6 @@ every secret is a file, and `ATLAS_REQUIRE_SECRET_FILES=1` still refuses the pla
 | `ATLAS_SEED` | ConfigMap: `none` | |
 | `ATLAS_LEGACY_V0` | ConfigMap: `0` | |
 | `ATLAS_PUBLIC_DOCS` | ConfigMap: `1` | |
-| `ATLAS_LANDING` | ConfigMap, if wanted | |
 | `ATLAS_SETUP_QUESTIONS_FILE` | optional: a ConfigMap mounted at `/run/config/setup-questions/` | |
 | `ATLAS_RBAC` | ConfigMap: `projects` | |
 | `ATLAS_DEFAULT_PROJECT_VISIBILITY` | ConfigMap: `private` | |

@@ -83,7 +83,6 @@ METHOD_ORDER = {m: i for i, m in enumerate(("GET", "HEAD", "POST", "PUT", "PATCH
 ROUTE_SWITCHES = [
     ("ATLAS_CONFIG_WRITES", "1"),
     ("ATLAS_RETRIEVAL", "on"),
-    ("ATLAS_LANDING", "v2"),
 ]
 #: Routes present by default that a feature switch removes.
 FEATURE_SWITCHES = [("github_link", "off when `github_link` is in ATLAS_DISABLED_FEATURES")]

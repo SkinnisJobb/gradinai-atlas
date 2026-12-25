@@ -1,7 +1,18 @@
-# tools/site: the website's screenshots
+# tools/site: the website's tools
 
-The screenshots on the website (`frontend/landing-v2/`) are taken from a fresh, disposable demo
-install, never from a real instance (`docs/site/content.md` section 19). This folder and the
+The product website is `site/` ([ADR 0006](../../docs/oss/adr/0006-website-apart.md)). It is static
+files with relative paths: open it with `python -m http.server -d site`. A merge to the default
+branch that touches it publishes it (`.github/workflows/site.yml`).
+
+| File | What it does |
+|---|---|
+| `../../backend/verify_landing_v2.py --site-only` | The rules the page keeps: loads nothing from elsewhere, no inline script or style, its Content-Security-Policy, the sentences that must stay. Run it before a pull request |
+| `draw_map.py` | Draws the terrain (`site/img/map/terrain.svg`). `--check` says if the file is current. Needs numpy |
+
+## The screenshots
+
+The screenshots on the website (`site/`) are taken from a fresh, disposable demo
+install, never from a real instance. This folder and the
 `site-shots` workflow make them again on demand.
 
 | File | What it does |
@@ -79,7 +90,7 @@ history rows name Alex. Every credential is generated in the job and lives only 
 
 1. Run the workflow and download the artifact, as above.
 2. Look at every PNG at full size. Nothing but demo data may show: no real name, host or count.
-3. Copy the PNGs, not `dom-text/`, into `frontend/landing-v2/img/shots/` under the same names,
+3. Copy the PNGs, not `dom-text/`, into `site/img/shots/` under the same names,
    and commit them in a pull request. The page references the slugs, so a new name breaks it.
 
 To change what a shot shows, edit `SHOTS` in `capture.py` (preferences, region, waits) or the

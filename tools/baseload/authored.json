@@ -99,8 +99,7 @@
       "crunch": {"name": "Crunch week routes", "summary": "Read, start and end crunch week, and the banner the board shows during it.", "capability": "atlas-system-crunch"},
       "retrieval": {"name": "Retrieval routes", "summary": "The retrieval add-on's status and a re-index request.", "capability": "atlas-system-retrieval", "setting": "ATLAS_RETRIEVAL=on"},
       "health": {"name": "Health routes", "summary": "Liveness, readiness and the API's health report with its drift warnings.", "capability": "atlas-system-install"},
-      "assets": {"name": "Board and asset routes", "summary": "The landing page, the board pages and their static assets.", "capability": "atlas-system-install"},
-      "landing": {"name": "Product site routes", "summary": "The product website's own files under /site.", "capability": "atlas-system-install", "setting": "ATLAS_LANDING=v2"},
+      "assets": {"name": "Board and asset routes", "summary": "The front page, the board pages and their static assets.", "capability": "atlas-system-install"},
       "legacy_v0": {"name": "First-generation routes", "summary": "The first-generation tree, summary, priority and goals routes, kept for installs that still read them.", "capability": "atlas-system-graph", "setting": "ATLAS_LEGACY_V0=1"}
     }
   },
@@ -221,7 +220,7 @@
     {"id": "atlas-system-config", "name": "Configuration and feature flags",
      "summary": "Every setting described once, shown to an owner with its effective value and source; optional features switched off by name.",
      "guides": [["docs/oss/guides/configuration-panel.md", "runbook", "Configuration panel guide"]],
-     "settings": ["ATLAS_CONFIG_WRITES", "ATLAS_DISABLED_FEATURES", "ATLAS_PUBLIC_URL", "ATLAS_PRODUCT_NAME", "ATLAS_PRIVACY_*", "ATLAS_LANDING", "ATLAS_FRONTEND_DIR"]},
+     "settings": ["ATLAS_CONFIG_WRITES", "ATLAS_DISABLED_FEATURES", "ATLAS_PUBLIC_URL", "ATLAS_PRODUCT_NAME", "ATLAS_PRIVACY_*", "ATLAS_FRONTEND_DIR"]},
     {"id": "atlas-system-install", "name": "Install, upgrade and releases",
      "summary": "The bundled install, its upgrade path, released images, certificates, backups and restore.",
      "guides": [["docs/oss/INSTALL.md", "runbook", "Install"], ["docs/oss/RELEASES.md", "runbook", "Releases"], ["docs/oss/guides/operations.md", "runbook", "Operations guide"], ["docs/oss/guides/server-requirements.md", "runbook", "Server requirements"]],

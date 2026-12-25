@@ -222,7 +222,7 @@ NODES = [
         "type": "component",
         "parent": "atlas-system-api",
         "name": "Board and asset routes",
-        "summary": "The landing page, the board pages and their static assets.",
+        "summary": "The front page, the board pages and their static assets.",
         "attributes": {
             "baseload": {
                 "source": "generated",
@@ -666,38 +666,6 @@ NODES = [
                     "| DELETE | `/api/intent/{intent_id}` | write (`admin` scope) |  |\n"
                     "| GET | `/api/intents` | signed in |  |\n"
                     "| POST | `/api/node/{node_id}/intent` | write (`write` scope) |  |\n"
-                ),
-            },
-        ],
-    },
-    {
-        "id": "atlas-system-api-landing",
-        "type": "component",
-        "parent": "atlas-system-api",
-        "name": "Product site routes",
-        "summary": "The product website's own files under /site.",
-        "attributes": {
-            "baseload": {
-                "source": "generated",
-                "from": "backend/routers/landing.py",
-                "module": "landing",
-            },
-            "setting": "ATLAS_LANDING=v2",
-        },
-        "docs": [
-            {
-                "file": "routes.md",
-                "title": "Routes",
-                "kind": "api",
-                "content": (
-                    "# Product site routes\n"
-                    "\n"
-                    "Declared in `backend/routers/landing.py`; generated from the live route table. Access: *public* needs no sign-in; *signed in* is any session or token; a write needs a session with its CSRF token, or a token with the scope named.\n"
-                    "\n"
-                    "| Method | Path | Access | Condition |\n"
-                    "|---|---|---|---|\n"
-                    "| GET | `/site/{name:path}` | signed in | ATLAS_LANDING=v2 |\n"
-                    "| HEAD | `/site/{name:path}` | signed in | ATLAS_LANDING=v2 |\n"
                 ),
             },
         ],
@@ -6982,7 +6950,6 @@ NODES = [
                     "| `ATLAS_PRIVACY_HOSTING` | plain | atlas-api | Where the privacy page says the data is hosted, as plain text. |\n"
                     "| `ATLAS_PRIVACY_CONTROLLER` | plain | atlas-api | Who the privacy page says holds the data, as plain text. |\n"
                     "| `ATLAS_PRIVACY_COMPANY_NOTE` | plain | atlas-api | A sentence after the privacy page's controller line, as plain text. |\n"
-                    "| `ATLAS_LANDING` | plain | atlas-api | Which public landing page / serves: v1 (today's) or v2 (the product website). |\n"
                     "| `ATLAS_FRONTEND_DIR` | plain | atlas-api | The directory the board and its assets are served from. |\n"
                 ),
             },
@@ -7134,7 +7101,6 @@ NODES = [
                     "\n"
                     "- API area `atlas-system-api-assets` (Board and asset routes)\n"
                     "- API area `atlas-system-api-health` (Health routes)\n"
-                    "- API area `atlas-system-api-landing` (Product site routes)\n"
                     "- command group `atlas-admin backup` (`atlas-system-cli-backup`)\n"
                     "- command group `atlas-admin init-db` (`atlas-system-cli-init-db`)\n"
                 ),
@@ -8056,6 +8022,13 @@ NODES = [
                     "## Release notes\n"
                     "\n"
                     "Newest first. Each section is what the GitHub release shows for that tag.\n"
+                    "\n"
+                    "## Unreleased\n"
+                    "\n"
+                    "- **Front page:** `/` is now a small page with the name, \"Log in\" and the privacy notice. The product\n"
+                    "  website has moved out of the install to `site/`, published on its own\n"
+                    "  (ADR 0006).\n"
+                    "- **Settings:** `ATLAS_LANDING` is removed. Where it is still set it is ignored; delete the line.\n"
                     "\n"
                     "## v0.2.0-alpha\n"
                     "\n"

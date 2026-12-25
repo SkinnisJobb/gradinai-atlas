@@ -9,9 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 import auth         # THE GATE (TASK-967) + service tokens (TASK-968)
-import settings
 from deps import FRONTEND
-from routers import landing as _landing  # the v2 website's headers (TASK-1463); inert under v1
 
 router = APIRouter()
 
@@ -27,13 +25,9 @@ router = APIRouter()
 #: a browser may still keep its own copy, it just has to revalidate.
 ROOT_CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Cookie"}
 
-#: `ATLAS_LANDING` (TASK-1463), read once at import like every gate-shaping setting. "v1" (the
-#: default) leaves the landing branch below exactly as it was: same file, same headers. "v2"
-#: serves the product website instead, with ADR 0049's CSP (`routers/landing.PAGE_HEADERS`).
-LANDING = settings.load_landing()
 
 #: The board pages' own Content-Security-Policy, so it does not depend on the front (the handbook
-#: and the website carry theirs too). EXACTLY what the shipped fronts send for the same path: two
+#: carries its own too). EXACTLY what the shipped fronts send for the same path: two
 #: policies on one response are both enforced, so a difference would narrow the page. A header
 #: changed there is changed here; `tools/ci/check_oss_headers.py` H7 compares them.
 BOARD_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -55,7 +49,7 @@ def root() -> Response:
     handler reads `auth.current_principal`, which the gate still sets on a
     public route whenever a credential WAS presented, and branches on it.
 
-      * No principal at all -> the public informational landing page.
+      * No principal at all -> the front page: what this is, and the way to sign in.
       * A signed-in BROWSER (`kind == "session"`) -> 302 to `/board`, which
         stays gated exactly as it always was and is NOT itself public.
       * A machine principal (Bearer / grace) -> served the board directly,
@@ -68,8 +62,6 @@ def root() -> Response:
         return RedirectResponse("/board", status_code=302, headers=ROOT_CACHE_HEADERS)
     if principal is not None:
         return FileResponse(os.path.join(FRONTEND, "board.html"))
-    if LANDING == "v2":
-        return FileResponse(_landing.INDEX, headers={**ROOT_CACHE_HEADERS, **_landing.PAGE_HEADERS})
     return FileResponse(os.path.join(FRONTEND, "landing.html"), headers=ROOT_CACHE_HEADERS)
 
 

@@ -3,7 +3,7 @@
 
 docs/site/content.md section 19 "Format": 1440 x 900 CSS pixels, captured at 2x, cropped to the
 region named; each also gets a 390 px-wide crop for phones, and both come in the light and the
-dark theme (THEMES). The slugs are FIXED: frontend/landing-v2 references img/shots/<slug>.png.
+dark theme (THEMES). The slugs are FIXED: site references img/shots/<slug>.png.
 
   phase seed  fresh-seed-graph   the graph on the fresh install, BEFORE demo_work.py runs
   phase work  backlog-view, history-tab, proposal-overview, decision-item, board-whole,
@@ -62,7 +62,7 @@ import demo_work  # noqa: E402  (data only; it imports nothing network-bound at 
 
 VIEWPORT = {"width": 1440, "height": 900}
 SCALE = 2
-#: The landing page's fixed frames (frontend/landing-v2): width:height of each crop.
+#: The landing page's fixed frames (site): width:height of each crop.
 WIDE = (16, 10)                    # backlog-view, board-whole, my-tasks, fresh-seed-graph
 PANEL = (4, 5)                     # history-tab, proposal-overview, decision-item, docs-tab
 #: Every shot is taken once per theme: `atlas.theme`'s value, and what its file names end in.

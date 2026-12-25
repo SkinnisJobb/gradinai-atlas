@@ -1,5 +1,5 @@
-/* The product website's one script (ADR 0049). First-party, no dependency, no build step,
-   served at /site/landing.js under `script-src 'self'; connect-src 'none'`.
+/* The product website's one script. First-party, no dependency, no build step, run under
+   `script-src 'self'; connect-src 'none'` (the policy is a meta tag in index.html).
 
    It does one thing: in "The work is drawn on the system it changes", the towns become buttons,
    and picking one narrows the list beside the map to the work on that part. With this file

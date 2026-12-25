@@ -102,3 +102,5 @@ The decisions that shape Atlas, each with its context and the alternatives that 
 - [0004 Tenancy](adr/0004-tenancy.md) - how one install keeps the data of different teams apart.
 - [0005 Behind a gateway](adr/0005-gateway-behind.md) - why Atlas runs behind a TLS-terminating
   gateway instead of exposing its own port.
+- [0006 The website apart](adr/0006-website-apart.md) - why the product website is not part of an
+  install.

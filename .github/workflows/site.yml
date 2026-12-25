@@ -1,0 +1,62 @@
+# The product website (site/), checked on pull requests and published to GitHub Pages from master
+# (docs/oss/adr/0006). Static files, no build step: what is in site/ is what is served.
+#
+# `publish` is the only job with more than read access, runs only on master, and takes no
+# repository secret: it uploads the directory and asks Pages to serve it (OIDC, `id-token`).
+
+name: site
+
+on:
+  pull_request:
+    branches: [master]
+    paths: ["site/**", "tools/site/**", "backend/verify_landing_v2.py", ".github/workflows/site.yml"]
+  push:
+    branches: [master]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: website rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: the website half of verify_landing_v2.py
+        run: python backend/verify_landing_v2.py --site-only
+
+  publish:
+    name: publish
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # public-ci: allow-permissions publishes site/ to GitHub Pages, on master only
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

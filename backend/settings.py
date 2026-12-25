@@ -1271,36 +1271,6 @@ def load_public_docs(environ: Optional[Mapping[str, str]] = None) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# Which public landing page `/` serves (TASK-1463, ADR 0035 as amended by ADR 0049)
-# --------------------------------------------------------------------------- #
-#
-#   ATLAS_LANDING   v1 | v2   (v1)
-#
-# v1, or unset, is today's page: `frontend/landing.html`, byte for byte, with today's headers,
-# and nothing else becomes public. v2 is the product website (`frontend/landing-v2/`): `/` then
-# serves its `index.html` with the strict CSP of ADR 0049, and `auth.PUBLIC_ROUTES` gains exactly
-# `landing_site.public_paths()` (its stylesheet, its script and its fixed list of images, never a
-# prefix). Off by default on every install until the page is published; appended as its own
-# block, like the public-docs block above, so it edits no other story's.
-
-LANDING_ENV = "ATLAS_LANDING"
-LANDING_VERSIONS = ("v1", "v2")
-DEFAULT_LANDING = "v1"
-
-
-def load_landing(environ: Optional[Mapping[str, str]] = None) -> str:
-    """`ATLAS_LANDING`, parsed: "v1" when unset or empty (today), else one of LANDING_VERSIONS
-    (case and surrounding space ignored). Any other value raises `SettingsError` naming it."""
-    env = os.environ if environ is None else environ
-    raw = env.get(LANDING_ENV, "")
-    value = raw.strip().lower() or DEFAULT_LANDING
-    if value in LANDING_VERSIONS:
-        return value
-    raise SettingsError("%s=%r is not one of %s." % (LANDING_ENV, raw, ", ".join(LANDING_VERSIONS)),
-                        variable=LANDING_ENV)
-
-
-# --------------------------------------------------------------------------- #
 # IdP access tokens at the MCP and the API (STORY-oss-25, ADR 0041 §9)
 # --------------------------------------------------------------------------- #
 #

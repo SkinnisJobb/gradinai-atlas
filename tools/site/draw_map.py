@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the website's map: `frontend/landing-v2/img/map/terrain.svg`.
+"""Draws the website's map: `site/img/map/terrain.svg`.
 
 The product page shows a software system as a place: its parts are towns, work travels the roads
 between them. This script makes the ground they stand on. It builds a height field (a few hills
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).resolve().parents[2] / "frontend" / "landing-v2" / "img" / "map" / "terrain.svg"
+OUT = Path(__file__).resolve().parents[2] / "site" / "img" / "map" / "terrain.svg"
 W, H, STEP = 1600, 900, 8
 
 #: Hills and hollows: x, y, radius x, radius y, height.

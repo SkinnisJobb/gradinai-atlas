@@ -1514,13 +1514,6 @@ PROFILE = {
             "docs": [],
         },
         {
-            "id": "atlas-api-route-landing",
-            "type": "component",
-            "name": "Product site routes",
-            "summary": "Serves the product website's own files under /site/ with a strict content policy; mounted only when the newer landing page is selected.",
-            "docs": [],
-        },
-        {
             "id": "atlas-api-route-legacy",
             "type": "component",
             "name": "First-generation routes",
@@ -1903,7 +1896,7 @@ PROFILE = {
                 "\n"
                 "**It cannot be imported from.** An inline `<script type=\"module\">` has no URL, so `map.js` and `panel.js` reach back into it only through the `hooks` objects it fills in at boot (`renderPanel`/`updateUrl`/`revealFiltered`, `navigateTo`/`refreshGraph`). Shared *data* goes the other way, through `state.js`: one exported object mutated by property assignment (`state.TREE = x`), because ES module bindings are live but not assignable across modules.\n"
                 "\n"
-                "**The public landing page is this node's subject too, and it is deliberately nothing like the board.** That is the default (`ATLAS_LANDING` unset or `v1`); with `ATLAS_LANDING=v2`, `/` serves the product site `frontend/landing-v2/index.html` instead (see `atlas-api-route-landing`, ADR 0049). `frontend/landing.html` carries no JavaScript, no module, no vendored library and no request to any other origin — its CSS is inline and its favicon is a data URI. It is served by a plain `FileResponse` and is **not** an `/assets/*` file, so the allowlist below does not govern it. The same three-way theming rule applies (light on bare `:root`, dark redefining tokens under `prefers-color-scheme`), with one deliberate exception: the orange call-to-action holds one value across both themes so its label contrast (5.43:1 on white) cannot drift with the palette.\n"
+                "**The public landing page is this node's subject too, and it is deliberately nothing like the board.** It says what this is and links to sign-in; the product website is separate and no install serves it. `frontend/landing.html` carries no JavaScript, no module, no vendored library and no request to any other origin — its CSS is inline and its favicon is a data URI. It is served by a plain `FileResponse` and is **not** an `/assets/*` file, so the allowlist below does not govern it. The same three-way theming rule applies (light on bare `:root`, dark redefining tokens under `prefers-color-scheme`), with one deliberate exception: the orange call-to-action holds one value across both themes so its label contrast (5.43:1 on white) cannot drift with the palette.\n"
                 "\n"
                 "**The login screens are this node's subject but not its code**: they are `backend/auth.py`'s inline pages — see `detail`."
             ),
@@ -2885,7 +2878,7 @@ PROFILE = {
             "abstract": (
                 "`atlas-identity` is **authentication** — who you are and how you prove it. It owns the ASGI gate every request passes, login and logout, password storage and policy, sessions and their cookies, accounts and service tokens; every credential event it handles is written to `auth_event`, and the record itself — reading, export, retention — is `atlas-audit-trail`'s. It is **not** authorisation-to-see: whether a principal may read a given node belongs to `atlas-visibility`, its sibling under `atlas-security`.\n"
                 "\n"
-                "**The gate is middleware, not a dependency.** `AuthGate` (`backend/auth.py`) is registered with `app.add_middleware`, so it wraps the whole router, every mount and every path that does not exist — including routes added later. A route-level scheme fails *open* when somebody adds a route; middleware fails closed. Deny by default: `auth.PUBLIC_ROUTES` is the whole unauthenticated surface — login, the password-change page, the denied page, the **privacy notice**, liveness/readiness (`/healthz`, `/readyz`), the favicon, and **`/`**. Three opt-in settings extend it with exact paths, never a prefix: the OIDC start and callback routes (`ATLAS_AUTH_PROVIDERS`, ADR 0041), the handbook (`ATLAS_PUBLIC_DOCS=1`, ADR 0047) and the landing site's files (`ATLAS_LANDING=v2`, ADR 0049); unset, the list is exactly the one above. `/api/health` is deliberately excluded because it is a reconnaissance document. **`/` is the one public route that is not a fixed response** (ADR 0035): its handler renders the public landing page for a stranger, serves the legacy board directly to a machine principal presenting a Bearer token, and 302s a signed-in browser to `/board`, which stays gated. `verify_object_graph.py` pins that list exactly, so an addition has to be argued for rather than slipped in.\n"
+                "**The gate is middleware, not a dependency.** `AuthGate` (`backend/auth.py`) is registered with `app.add_middleware`, so it wraps the whole router, every mount and every path that does not exist — including routes added later. A route-level scheme fails *open* when somebody adds a route; middleware fails closed. Deny by default: `auth.PUBLIC_ROUTES` is the whole unauthenticated surface — login, the password-change page, the denied page, the **privacy notice**, liveness/readiness (`/healthz`, `/readyz`), the favicon, and **`/`**. Three opt-in settings extend it with exact paths, never a prefix: the OIDC start and callback routes (`ATLAS_AUTH_PROVIDERS`, ADR 0041) and the handbook (`ATLAS_PUBLIC_DOCS=1`, ADR 0047); unset, the list is exactly the one above. `/api/health` is deliberately excluded because it is a reconnaissance document. **`/` is the one public route that is not a fixed response** (ADR 0035): its handler renders the public landing page for a stranger, serves the legacy board directly to a machine principal presenting a Bearer token, and 302s a signed-in browser to `/board`, which stays gated. `verify_object_graph.py` pins that list exactly, so an addition has to be argued for rather than slipped in.\n"
                 "\n"
                 "**Exactly two credential branches, never three.** `Authorization: Bearer atlas_svc_...` is the machine principal and is CSRF-exempt; the `__Host-atlas_session` cookie is the human principal and requires a synchronizer token. Both present is a flat `400`. Nothing reads a `Cf-Access-*` header — that code is not written, so the forged-header escalation does not exist here. Bearer is honoured only on the hosts in `ATLAS_BEARER_HOSTS`, and a token presented anywhere else is treated as a bad credential rather than given a distinguishable hint.\n"
                 "\n"
@@ -5759,7 +5752,7 @@ PROFILE = {
                 "Commitments that hold across both children and are the posture of the whole product:\n"
                 "\n"
                 "- **Deny by default at one gate.** `AuthGate` is ASGI middleware, not route-level `Depends`, so it covers every route, every mount and every path that does not exist — including a route added six months from now. `/api/health` is deliberately not on the public exempt list.\n"
-                "- **The exempt list is short, pinned, and reviewed by a failing test.** `PUBLIC_ROUTES` in `backend/auth.py` is the whole of what the gate does not refuse; `verify_object_graph.py` asserts it equals an exact frozenset, so an addition cannot land without someone editing the assertion, and the convention is that an addition carries an ADR note. Two entries are there because a page you can only read *after* signing in is not available to the person deciding whether to sign in: `/auth/privacy` (ADR-less, older than the ADR convention) and — since 2026-08-25, ADR 0035 — **`/`, the bare domain**, which now serves a public description of the product instead of the login form. Three opt-in settings extend it with exact paths, never a prefix: the OIDC start and callback routes (`ATLAS_AUTH_PROVIDERS`, ADR 0041), the handbook (`ATLAS_PUBLIC_DOCS=1`, ADR 0047) and the landing site's files (`ATLAS_LANDING=v2`, ADR 0049); unset, the list is exactly the one above.\n"
+                "- **The exempt list is short, pinned, and reviewed by a failing test.** `PUBLIC_ROUTES` in `backend/auth.py` is the whole of what the gate does not refuse; `verify_object_graph.py` asserts it equals an exact frozenset, so an addition cannot land without someone editing the assertion, and the convention is that an addition carries an ADR note. Two entries are there because a page you can only read *after* signing in is not available to the person deciding whether to sign in: `/auth/privacy` (ADR-less, older than the ADR convention) and — since 2026-08-25, ADR 0035 — **`/`, the bare domain**, which now serves a public description of the product instead of the login form. Three opt-in settings extend it with exact paths, never a prefix: the OIDC start and callback routes (`ATLAS_AUTH_PROVIDERS`, ADR 0041) and the handbook (`ATLAS_PUBLIC_DOCS=1`, ADR 0047); unset, the list is exactly the one above.\n"
                 "- **A public route is not the same as a fixed response.** `/` reads `auth.current_principal` in its own handler and redirects a signed-in browser to `/board`; the gate is what does not refuse it, and the handler is what decides what it says. `/board` itself was NOT made public, and neither was anything under `/assets/*` — measured on the live hosts on the day it shipped, because a login gate that fails for a path *prefix* is the shape of this project's two worst near-misses.\n"
                 "- **Fail closed at boot.** The peppers and the origin allow-list raise at *import*, before uvicorn binds. There is no `ATLAS_AUTH_DISABLED` and no bootstrap account.\n"
                 "- **One write guard.** `auth.guard_write` is the only answer to \"may this request change data\", and — since 2026-08-15 — it enforces the caller's scope on top of authenticating them, fail-closed for any route it has no scope mapping for.\n"
@@ -7711,11 +7704,6 @@ PROFILE = {
             "src": "atlas-api-group-platform",
             "edge_type": "contains",
             "dst": "atlas-api-route-health",
-        },
-        {
-            "src": "atlas-api-group-platform",
-            "edge_type": "contains",
-            "dst": "atlas-api-route-landing",
         },
         {
             "src": "atlas-api-group-platform",

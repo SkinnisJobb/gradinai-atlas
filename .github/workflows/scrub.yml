@@ -74,7 +74,7 @@ env:
   # so docs/oss/* covers docs/oss/guides/ and docs/oss/adr/ too.
   # The self seed profile (TASK-1461) ships in the image and is seeded under ATLAS_SEED=self:
   # its data module and its review files are held to the same bar.
-  # The product website (TASK-1463) is public once ATLAS_LANDING=v2: its page, style and script.
+  # The product website (site/) is published from master: its page, style and script.
   # The backend (STORY-oss-23 A4/A4b, A8) ships whole in the OSS export, and so does the baseload:
   # its generated module and its authored sources. backend/* already covers the two backend
   # modules named above; they stay listed so each one's reason stays next to it.
