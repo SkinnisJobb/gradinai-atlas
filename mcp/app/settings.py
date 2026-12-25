@@ -49,7 +49,7 @@ def _load_distribution():
 
 
 #: Every default below that names an installation comes from here; the values in
-#: project-atlas are the homelab's, exactly as they were written inline before.
+#: the original install's tree are the homelab's, exactly as they were written inline before.
 distribution = _load_distribution()
 
 DISABLED_FEATURES_ENV = "ATLAS_DISABLED_FEATURES"

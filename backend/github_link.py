@@ -138,7 +138,7 @@ transport: Callable[..., tuple[int, Any]] = _httpx_transport
 
 
 def _headers(token: str | None = None) -> dict:
-    h = {"Accept": "application/vnd.github+json", "User-Agent": "project-atlas",
+    h = {"Accept": "application/vnd.github+json", "User-Agent": "gradinai-atlas",
          "X-GitHub-Api-Version": "2022-11-28"}
     if token:
         h["Authorization"] = "Bearer " + token
@@ -200,7 +200,7 @@ def identity_from_code(code: str, redirect_uri: str) -> tuple[int, str]:
         raise GithubError("not configured")
     st, body = transport(
         "POST", OAUTH + "/login/oauth/access_token",
-        {"Accept": "application/json", "User-Agent": "project-atlas"},
+        {"Accept": "application/json", "User-Agent": "gradinai-atlas"},
         {"client_id": client_id, "client_secret": client_secret, "code": code,
          "redirect_uri": redirect_uri}, None)
     token = body.get("access_token") if isinstance(body, dict) else None

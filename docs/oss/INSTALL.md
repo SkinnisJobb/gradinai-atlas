@@ -97,7 +97,7 @@ honoured, and the OIDC redirect URI are all derived from it. Keep it in step wit
 `ATLAS_PUBLIC_HOST` and `ATLAS_TLS_PORT`.
 
 Nothing else needs changing: with the substitution above (and `ATLAS_PRIVACY_HOSTING` if its
-default is not true for you), `.env` is complete. The other values are the work install's defaults (project RBAC,
+default is not true for you), `.env` is complete. The other values are an organisation install's defaults (project RBAC,
 private by default, personal features off, secrets as files only); [CONFIG.md](CONFIG.md) explains
 each one. `.env` must never hold a secret: secrets are files, made in the next step.
 

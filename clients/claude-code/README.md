@@ -201,7 +201,7 @@ to whoever answers.
 ## Using your IdP sign-in instead of a minted token
 
 Where the install has turned it on (`ATLAS_OAUTH_RESOURCE`, ADR 0041 §9), Claude Code can sign
-in to Atlas with an access token from your company IdP (Entra ID at work) instead of the
+in to Atlas with an access token from your organisation's IdP (Entra ID, for example) instead of the
 `atlas_svc_` token in step 1, which keeps working beside it. Add the server WITHOUT
 `headersHelper` or `headers`: on the first 401 Claude Code reads the server's
 `/.well-known/oauth-protected-resource`, which names the IdP, and `/mcp` -> Authenticate opens
