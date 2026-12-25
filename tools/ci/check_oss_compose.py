@@ -11,8 +11,10 @@ fails on any of:
                 `depends_on` on a service not in the file; a non-file secret; an environment
                 value naming host.docker.internal.
   S3 services   atlas-postgres, atlas-migrate, atlas-api, atlas-mcp, atlas-tls missing, or the
-                Postgres image (its `image:`, or the FROM of the Dockerfile it builds) not
-                pgvector/pgvector pinned tag@digest. With the overlay release.yml (OSS-26 E) the
+                Postgres image (its `image:`, or the Dockerfile it builds) not Postgres with
+                pgvector, pinned tag@digest: either pgvector/pgvector itself, or a Dockerfile on
+                the official `postgres` that copies vector.so from a pgvector/pgvector stage of
+                the same major and Debian release. With the overlay release.yml (OSS-26 E) the
                 image is the RELEASED build of that Dockerfile, `<registry>/gradinai-atlas-postgres`,
                 which must be pinned tag@digest too.
   S4 exposure   any published port other than atlas-tls's (and atlas-gateway's TLS port 8443);
@@ -84,25 +86,50 @@ PROFILES = {"retrieval": "atlas-retrieval", "gateway": GATEWAY}
 PINNED = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
 #: The released atlas-postgres (images.yml publishes deploy/postgres/pgvector.Dockerfile under it).
 RELEASED_POSTGRES = re.compile(r"^(?:[^/@\s]+/)+gradinai-atlas-postgres:")
-FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE | re.MULTILINE)
+FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
+PGVECTOR = re.compile(r"^pgvector/pgvector:[\w.]+-pg(\d+)-(\w+)@")
+OFFICIAL_POSTGRES = re.compile(r"^postgres:(\d+)[\d.]*-(\w+)@")
 
 
-def _postgres_base(svc: dict) -> str:
-    """atlas-postgres's image: `image:`, or for a `build:` the last FROM of its Dockerfile
-    (deploy/postgres/pgvector.Dockerfile: the pgvector image with gosu replaced). A Dockerfile
-    that cannot be read yields "" and fails S3 like a wrong image would."""
+def _postgres_problem(svc: dict) -> str:
+    """Why atlas-postgres's image is not a pinned Postgres with pgvector, or "" when it is.
+
+    `image:` must be pgvector/pgvector or the released build. For a `build:` the Dockerfile's
+    last FROM decides: pgvector/pgvector, or the official `postgres` with vector.so copied from a
+    pgvector/pgvector stage of the same major and Debian release. A Dockerfile that cannot be
+    read fails like a wrong image would."""
     build = svc.get("build")
     if not build:
-        return svc.get("image", "")
+        image = svc.get("image", "")
+        if not (RELEASED_POSTGRES.match(image) or image.startswith("pgvector/pgvector:")):
+            return f"image {image!r} is not pgvector/pgvector"
+        return "" if PINNED.match(image) else f"image {image!r} is not pinned tag@digest"
     if isinstance(build, str):
         build = {"context": build}
     path = Path(build.get("context", ".")) / build.get("dockerfile", "Dockerfile")
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
+        return f"Dockerfile {path} cannot be read"
+    froms = FROM_RE.findall(text)
+    if not froms:
+        return f"Dockerfile {path} has no FROM"
+    for image, _ in froms:
+        if not PINNED.match(image):
+            return f"image {image!r} is not pinned tag@digest"
+    base = froms[-1][0]
+    if base.startswith("pgvector/pgvector:"):
         return ""
-    froms = [m.group(1) for m in FROM_RE.finditer(text)]
-    return froms[-1] if froms else ""
+    official = OFFICIAL_POSTGRES.match(base)
+    if not official:
+        return f"image {base!r} is neither pgvector/pgvector nor the official postgres"
+    for image, alias in froms[:-1]:
+        source = PGVECTOR.match(image)
+        if source and alias and re.search(rf"^\s*COPY\s+--from={re.escape(alias)}\s+\S*/vector\.so\s", text, re.MULTILINE):
+            if source.groups() == official.groups():
+                return ""
+            return f"image {base!r} takes pgvector from {image!r}, another major or Debian release"
+    return f"image {base!r} has no pgvector: no vector.so copied from a pgvector/pgvector stage"
 
 
 def _env(svc: dict) -> dict:
@@ -256,15 +283,9 @@ def check(cfg: dict, expect_profile: str = "", external_db: bool = False) -> lis
     if external_db:
         bad.extend(_external_db(cfg))
     else:
-        pg = services.get("atlas-postgres") or {}
-        image = _postgres_base(pg)
-        if RELEASED_POSTGRES.match(image) and not pg.get("build"):
-            if not PINNED.match(image):
-                bad.append(f"S3 atlas-postgres image {image!r} is not pinned tag@digest")
-        elif not image.startswith("pgvector/pgvector:"):
-            bad.append(f"S3 atlas-postgres image {image!r} is not pgvector/pgvector")
-        elif not PINNED.match(image):
-            bad.append(f"S3 atlas-postgres image {image!r} is not pinned tag@digest")
+        problem = _postgres_problem(services.get("atlas-postgres") or {})
+        if problem:
+            bad.append(f"S3 atlas-postgres {problem}")
 
     for name, svc in services.items():
         for p in svc.get("ports") or []:
@@ -390,6 +411,19 @@ def self_test() -> int:
              lambda c: built(c, "pgvector/pgvector:0.8.7-pg16-trixie@sha256:" + "b" * 64))
         case(1, "S3 built FROM plain postgres",
              lambda c: built(c, "postgres:16-trixie@sha256:" + "b" * 64))
+        vec = lambda tag: f"pgvector/pgvector:{tag}@sha256:" + "b" * 64 + " AS pgvector"  # noqa: E731
+        official = "\nFROM postgres:16-trixie@sha256:" + "c" * 64
+        copy_so = "\nCOPY --from=pgvector /usr/lib/postgresql/16/lib/vector.so /usr/lib/postgresql/16/lib/"
+        case(0, "S3 built FROM plain postgres with pgvector copied in",
+             lambda c: built(c, vec("0.8.7-pg16-trixie") + official + copy_so))
+        case(1, "S3 a pgvector stage nothing is copied from",
+             lambda c: built(c, vec("0.8.7-pg16-trixie") + official))
+        case(1, "S3 pgvector of another Postgres major",
+             lambda c: built(c, vec("0.8.7-pg17-trixie") + official + copy_so))
+        case(1, "S3 pgvector of another Debian release",
+             lambda c: built(c, vec("0.8.7-pg16-bookworm") + official + copy_so))
+        case(1, "S3 pgvector copied into an unpinned postgres",
+             lambda c: built(c, vec("0.8.7-pg16-trixie") + "\nFROM postgres:16-trixie" + copy_so))
         case(1, "S3 built from a Dockerfile that is not there", lambda c: built(c, None, "missing.Dockerfile"))
     case(1, "S3 atlas-mcp missing", lambda c: s(c).pop("atlas-mcp"))
     rel = lambda name, tag: f"ghcr.io/example/gradinai-atlas-{name}:{tag}"  # noqa: E731

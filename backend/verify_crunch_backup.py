@@ -290,18 +290,19 @@ try:
     # OSS-26 C: the client is the server's major (16), copied from the image atlas-postgres is
     # built from. pg_restore 17 writes `SET transaction_timeout`, which a 16 server refuses.
     # The image is a named stage on a FROM line (Dependabot updates FROM lines, not
-    # COPY --from=<image>), and must stay the one deploy/postgres/pgvector.Dockerfile builds on:
+    # COPY --from=<image>), and must stay the one deploy/postgres/pgvector.Dockerfile builds on (its last FROM):
     # a Dependabot PR that moves only one of the two fails here.
     pg_stage = dict((alias, image) for image, alias in stages if alias).get("pgclient")
     pg_copy = re.search(r"COPY --from=pgclient /usr/lib/postgresql/16/bin/pg_dump "
                         r"/usr/lib/postgresql/16/bin/pg_restore ", bstage)
-    pg_server = re.search(r"^FROM\s+(\S+)", (REPO / "deploy" / "postgres" / "pgvector.Dockerfile")
+    pg_froms = re.findall(r"^FROM\s+(\S+)", (REPO / "deploy" / "postgres" / "pgvector.Dockerfile")
                           .read_text(encoding="utf-8"), re.MULTILINE)
+    pg_server = pg_froms[-1] if pg_froms else ""
     check("the backup stage carries pg_dump/pg_restore 16 from stage `pgclient`, FROM the SAME "
           "pinned image as atlas-postgres; no Debian postgresql-client (17); non-root user",
-          bool(pg_stage and pg_copy and pg_server) and pg_stage == pg_server.group(1)
+          bool(pg_stage and pg_copy and pg_server) and pg_stage == pg_server
           and "@sha256:" in pg_stage and "postgresql-client" not in bstage
-          and "USER 10001:0" in bstage, f"{pg_stage} vs {pg_server and pg_server.group(1)}")
+          and "USER 10001:0" in bstage, f"{pg_stage} vs {pg_server}")
     check("... and no COPY --from names an image directly (Dependabot would not update it)",
           not re.search(r"^\s*COPY\s+--from=\S*[/:@]", dockerfile, re.MULTILINE))
     # Instructions only: the backup stage's own comment block sits above its FROM line.
