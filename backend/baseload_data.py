@@ -2135,7 +2135,7 @@ NODES = [
                 "content": (
                     "# `atlas_request_decision`\n"
                     "\n"
-                    "Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary, impact. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not file again. More: tools guide.\n"
+                    "Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary, impact. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not refile. More: tools guide.\n"
                     "\n"
                     "| Parameter | Type | Required | Default |\n"
                     "|---|---|---|---|\n"
