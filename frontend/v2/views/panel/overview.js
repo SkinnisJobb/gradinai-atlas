@@ -273,21 +273,19 @@ function decisionAnswer(body, ctx, full, status) {
   const err = el("div", "err"), form = el("div", "editform");
   const ta = /** @type {HTMLTextAreaElement} */ (el("textarea", "edit-ta"));
   ta.rows = 4; ta.setAttribute("aria-label", "Your answer");
+  if (!waiting) s.append(full.result ? md(full.result) : el("div", "empty", "No answer was written."));
   if (options.length) {
     const ul = el("ul", "dec-options");
     for (const o of options) {
       const li = el("li");
-      li.append(waiting ? button(o.label, () => { ta.value = o.label; ta.focus(); }, "linkbtn") : el("b", null, o.label));
+      li.append(waiting ? button(o.label, () => { ta.value = o.label; ta.focus(); }, "linkbtn") : el("span", null, o.label));
       if (o.recommended) li.append(el("span", "ichip", "recommended"));
       for (const t of [o.detail, o.reason]) if (t) li.append(md(t));
       ul.append(li);
     }
     s.append(ul);
   }
-  if (!waiting) {
-    if (full.result) s.append(md(full.result)); else s.append(el("div", "empty", "No answer was written."));
-    return;
-  }
+  if (!waiting) return;
   const save = button("Answer", () => {
     const fields = answerFields(ta.value, full.question_revision);
     if (!fields) { err.textContent = "Write the answer first."; ta.focus(); return; }
@@ -296,7 +294,7 @@ function decisionAnswer(body, ctx, full, status) {
       .catch((e) => {
         // The text stays: a changed question must be read again, not answered from here.
         save.disabled = false; err.textContent = ((e && e.message) || "Could not save the answer.")
-          + (e && e.code === "question_changed" ? " Copy your answer, then close and open this item." : "");
+          + (e && e.code === "question_changed" ? ". Copy your answer, then close and open this item." : "");
       });
   }, "btn primary");
   const row = el("div", "pactions");
