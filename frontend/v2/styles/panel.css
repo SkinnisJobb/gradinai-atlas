@@ -126,6 +126,8 @@ details.docrow[open] > summary { border-bottom: 1px solid var(--line); padding-b
 .facts .bsel { max-width: 100%; font: inherit; font-size: calc(12px * var(--ui-scale)); color: var(--ink); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 6px; }
 .facts .statusctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .facts .statusctl .err { flex-basis: 100%; }
+.dec-options { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 6px; }
+.dec-options .ichip { margin-left: 6px; }
 .path-pick .bsearch { width: 100%; }
 
 /* ---- Decisions tab (ADR 0045, views/panel/adrs.js) ---- */

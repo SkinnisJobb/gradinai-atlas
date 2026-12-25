@@ -160,6 +160,7 @@ ASSET_FILES = {
     "v2/app.js": "v2/app.js",
     "v2/prepaint.js": "v2/prepaint.js",
     "v2/core/acceptance.js": "v2/core/acceptance.js",
+    "v2/core/decision.js": "v2/core/decision.js",
     "v2/core/access-model.js": "v2/core/access-model.js",
     "v2/core/api.js": "v2/core/api.js",
     "v2/core/graph-model.js": "v2/core/graph-model.js",

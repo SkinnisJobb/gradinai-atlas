@@ -151,7 +151,7 @@ decision's text while it waits. Who the assignee is, is the assignee's to change
 status route. If anybody changed the question after it was read, the answer is refused with
 `409 question_changed` and nothing is saved: read it again, then answer. Without the value the
 answer is refused with `400 question_revision_required`. The board sends it from the item's panel,
-and moving a decision's card to `done` or `cancelled` asks you to open it first. Once a decision has a result, or is `done` or
+which lists the options and has the box for the answer, and moving a decision's card to `done` or `cancelled` asks you to open it first. Once a decision has a result, or is `done` or
 `cancelled`, nothing about it changes, for the assignee either: not its text, options, documents,
 place or assignee (`409 decision_answered`). The assignee reopens it by setting it to `pending`,
 which removes the answer; copy the text first if you want to keep it. Comments, and work that waits
