@@ -84,7 +84,7 @@ export async function sendJSON(method, url, payload) {
   }
   // `status` rides on the error so a caller can say what kind of refusal it
   // was (views/panel/delete-model.js); the message stays the API's own words.
-  if (!r.ok) throw Object.assign(new Error(body.detail || body.error || "HTTP " + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(body.detail || body.error || "HTTP " + r.status), { status: r.status, code: body.error });
   return body;
 }
 
@@ -95,8 +95,13 @@ export const STATUS_CHOICES = Object.freeze([
   { value: "done", label: "done" }, { value: "cancelled", label: "cancelled" },
 ]);
 
-/** @param {string} id @param {string} status */
-export const setStatus = (id, status) => sendJSON("POST", `/api/node/${encodeURIComponent(id)}/status`, { status });
+/**
+ * @param {string} id @param {string} status
+ * @param {string} [revision] a decision's `question_revision`, as the person read it. Without
+ *   it a decision cannot be answered (400); if the question has changed since, neither (409).
+ */
+export const setStatus = (id, status, revision) => sendJSON("POST", `/api/node/${encodeURIComponent(id)}/status`,
+  revision ? { status, question_revision: revision } : { status });
 
 /**
  * Change a workitem's fields: `body`, `assignee` (a person's id, or null),

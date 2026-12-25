@@ -79,6 +79,7 @@ POST /api/workitem create_workitem APIRoute
 POST /api/workitem/{workitem_id}/acceptance-proposal propose_acceptance APIRoute
 POST /api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/approve approve_acceptance_proposal APIRoute
 POST /api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/reject reject_acceptance_proposal APIRoute
+POST /api/workitem/{workitem_id}/audit-read audit_read_decision APIRoute
 POST /api/workitem/{workitem_id}/comments create_comment APIRoute
 POST /auth/login login APIRoute
 POST /auth/logout logout APIRoute

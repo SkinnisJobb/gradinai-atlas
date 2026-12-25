@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { safeLocalPath, authDestination } from "./api.js";
+import { safeLocalPath, authDestination, setStatus } from "./api.js";
 
 test("a redirect target from a response body is used only if it is a local path", () => {
   assert.equal(safeLocalPath("/auth/password/change", "/x"), "/auth/password/change");
@@ -17,4 +17,18 @@ test("a forced password change goes to the change form, never off-site", () => {
   assert.equal(authDestination({ error: "password_change_required" }, "/board/v2"), "/auth/password/change");
   assert.equal(authDestination({ change_password: "/auth/password/change?x=1" }, "/"), "/auth/password/change?x=1");
   assert.equal(authDestination({ change_password: "https://evil.example" }, "/"), "/auth/password/change");
+});
+
+test("an answer to a decision names the question that was read, and a refusal keeps its code", async (t) => {
+  /** @type {any[]} */
+  const sent = [];
+  let reply = { ok: true, status: 200, json: async () => ({}) };
+  t.mock.method(globalThis, "fetch", async (/** @type {any} */ url, /** @type {any} */ init) => { sent.push([url, JSON.parse(init.body)]); return reply; });
+  await setStatus("TASK-1", "done", "abc");
+  await setStatus("TASK-2", "done");
+  assert.equal(sent[0][0], "/api/node/TASK-1/status");
+  assert.equal(sent[0][1].question_revision, "abc");
+  assert.ok(!("question_revision" in sent[1][1]), "other items send no revision");
+  reply = /** @type {any} */ ({ ok: false, status: 409, json: async () => ({ error: "question_changed", detail: "read it again" }) });
+  await assert.rejects(setStatus("TASK-1", "done", "old"), { code: "question_changed", status: 409, message: "read it again" });
 });

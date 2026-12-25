@@ -20,7 +20,7 @@ from app import tools_work  # noqa: E402
 from app.descriptions import DESCRIPTIONS  # noqa: E402
 from app.envelope import AtlasError  # noqa: E402
 
-VOCAB = {"workitem_types": ["epic", "story", "task", "chore"],
+VOCAB = {"workitem_types": ["epic", "story", "task", "chore", "decision"],
          "workitem_ladder": ["epic", "story", "task"]}
 
 
@@ -104,6 +104,11 @@ def main() -> None:
           and stub.writes()[-1][2] == {"type": "epic", "name": "e", "body": None, "acceptance": [],
                                        "depends_on": [], "status": "pending", "id": "EPIC-e"},
           str(stub.writes()[-1]))
+    sent = len(stub.calls)
+    out = file_work(type="decision", name="d", parent="STORY-s")
+    check("a decision is refused here, naming the route that files it, and nothing is sent",
+          out.get("error", {}).get("type") == "decision_not_filed_here"
+          and "POST /api/workitem" in str(out) and len(stub.calls) == sent, str(out))
     out = file_work(type="chore", name="c", id="CHORE-c")
     check("type='chore', listed only by the API, passes the local check",
           out.get("ok") is True and stub.writes()[-1][2]["type"] == "chore", str(out))

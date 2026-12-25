@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools  # not `from itertools import chain`: list_workitems has a local `chain`
 import json
+import re
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -52,6 +53,22 @@ from deps import (
     WORKITEM_LIST_DEFAULT_PAGE_SIZE,
     WORKITEM_LIST_MAX_PAGE_SIZE,
     _search_hits,
+    _responsible_user_id,
+    _decision_answer_refusal,
+    _decision_edit_refusal,
+    _question_revision,
+    _revision_ignored,
+    _decision_frozen_refusal,
+    _decision_assignee_refusal,
+    _hidden_decision_ids,
+    _require_owner,
+)
+from node_types import (
+    ABSOLUTE_PATH_PATTERN,
+    DECISION_STATUSES,
+    DECISION_TYPE,
+    LEAF_TYPES,
+    WORKITEM_LADDER,
 )
 
 router = APIRouter()
@@ -123,13 +140,34 @@ def _check_work_parent(s: Session, child: GraphNode | None, child_type: str,
              "detail": f"{child.id!r} cannot be its own parent"},
             status_code=400,
         )
+    # A decision never has children, so nothing is put
+    # under one. A decision itself is off the ladder: its parent is the epic,
+    # story or task it concerns, any rung, and it cannot close a cycle because
+    # nothing sits below it.
+    if parent.type in LEAF_TYPES:
+        return JSONResponse(
+            {"error": "parent_is_leaf", "field": field,
+             "detail": f"a {parent.type!r} ({parent.id!r}) never has children; put the "
+                       f"{child_type!r} under the item the {parent.type} concerns instead"},
+            status_code=400,
+        )
+    if child_type == DECISION_TYPE:
+        if parent.type not in WORK_HIERARCHY_RANK:
+            return JSONResponse(
+                {"error": "parent_order", "field": field,
+                 "detail": f"a decision's parent must be one of {list(WORKITEM_LADDER)} "
+                           f"(the item it concerns), not a {parent.type!r} ({parent.id!r})",
+                 "order": list(WORKITEM_LADDER)},
+                status_code=400,
+            )
+        return None
     p_rank, c_rank = WORK_HIERARCHY_RANK.get(parent.type), WORK_HIERARCHY_RANK.get(child_type)
     if p_rank is None or c_rank is None or p_rank >= c_rank:
         return JSONResponse(
             {"error": "parent_order", "field": field,
              "detail": f"a {parent.type!r} ({parent.id!r}) cannot contain a {child_type!r}: the work "
-                       f"hierarchy is {' > '.join(WORKITEM_TYPES)}, and a parent must sit above its child",
-             "order": list(WORKITEM_TYPES)},
+                       f"hierarchy is {' > '.join(WORKITEM_LADDER)}, and a parent must sit above its child",
+             "order": list(WORKITEM_LADDER)},
             status_code=400,
         )
     if child is not None and parent.id in _work_descendants(s, child.id):
@@ -148,12 +186,13 @@ def _check_work_children(s: Session, n: GraphNode, new_type: str) -> JSONRespons
     strictly below the item's NEW type, else `child_order` (400, field `type`)
     naming the first child that would break the order: a story with tasks
     under it cannot become a task. Read-only, like `_check_work_parent`."""
+    # Ladder types only: a decision may sit under any rung, so it never decides.
     rank = WORK_HIERARCHY_RANK.get(new_type)
     rows = s.execute(
         select(GraphNode.id, GraphNode.type)
         .join(GraphEdge, GraphEdge.dst == GraphNode.id)
         .where(GraphEdge.src == n.id, GraphEdge.edge_type == WORK_HIERARCHY_EDGE_TYPE,
-               GraphNode.type.in_(WORKITEM_TYPES))
+               GraphNode.type.in_(WORK_HIERARCHY_RANK))
         .order_by(GraphNode.id)
     ).all()
     for cid, ctype in rows:
@@ -161,9 +200,9 @@ def _check_work_children(s: Session, n: GraphNode, new_type: str) -> JSONRespons
             return JSONResponse(
                 {"error": "child_order", "field": "type",
                  "detail": f"{n.id!r} cannot become a {new_type!r}: it contains the {ctype!r} {cid!r}, "
-                           f"and the work hierarchy is {' > '.join(WORKITEM_TYPES)}; a parent must "
+                           f"and the work hierarchy is {' > '.join(WORKITEM_LADDER)}; a parent must "
                            f"sit above its children",
-                 "order": list(WORKITEM_TYPES)},
+                 "order": list(WORKITEM_LADDER)},
                 status_code=400,
             )
     return None
@@ -199,7 +238,7 @@ def _check_work_children(s: Session, n: GraphNode, new_type: str) -> JSONRespons
 class WorkitemWrite(payload_fields.TracksUnknownFields):
     """Body for `POST /api/workitem`. `id` is accepted ONLY for `epic`/`story`
     (caller-supplied slugs — there is no minter for those, per the id-scheme
-    decision); a `task` must NOT supply one — `create_workitem` calls
+    decision); a `task` or a `decision` must NOT supply one — `create_workitem` calls
     `models_graph.allocate_task_id` and refuses a caller-supplied id outright,
     per that function's own contract ("no caller should ever construct a task
     id any other way").
@@ -295,6 +334,9 @@ class WorkitemPatch(payload_fields.TracksUnknownFields):
     #: STORY-oss-14. Omitted leaves them; a list REPLACES the set; [] or null clears.
     labels: list[str] | None = None
     attributes: dict | None = None
+    #: Required to answer or settle a `decision`: the revision its person read
+    #: (GET /api/node/{id}). Never written to the node.
+    question_revision: str | None = None
     #: STORY-atlas-acceptance-human-approved: `{"by": <a person's username>,
     #: "quote": <their words>}`. Read ONLY when a machine principal changes
     #: `acceptance` under `ATLAS_ACCEPTANCE_AGENT_WRITE=attested`; see
@@ -668,7 +710,10 @@ def _workitem_payload(s: Session, n: GraphNode, visible_ids: set[str] | None) ->
     def seen(node_id: str) -> bool:
         return visible_ids is None or node_id in visible_ids
 
+    revision = _question_revision(s, n) if n.type == DECISION_TYPE else None
     d = _status_payload(s, n)
+    if revision is not None:
+        d["question_revision"] = revision
     d["body"] = n.body
     result_row = _existing_result_row(s, n.id)
     d["result"] = result_row.text if result_row is not None else None
@@ -866,6 +911,86 @@ def _resolve_assignee(s: Session, value: str | None) -> tuple[str | None, JSONRe
     return value, None
 
 
+# --------------------------------------------------------------------------- #
+# The `decision` type's own rules. Every other workitem type is untouched by
+# these: each is reached only when the type is, or is becoming, `decision`.
+#
+# * status: only DECISION_STATUSES, and never cleared (`_decision_status_refusal`);
+# * `origin.cwd`: project-relative, never absolute (`_decision_cwd_refusal`);
+# * parent: required, and one of the ladder types (`_check_work_parent`);
+# * children: none (`_check_work_parent`'s `parent_is_leaf`);
+# * assignee: required, defaulting to the person responsible for the caller —
+#   for an agent, the person it is linked to (ADR 0034) — in `create_workitem`;
+# * type: a decision is created as one and stays one (`_decision_type_change_refusal`).
+#
+# * who reads one: its assignee and that person's agents, in
+#   `deps._visible_node_ids`, so every route here inherits it;
+# * who answers one: its assignee, signed in as a person (`_decision_answer_refusal`).
+#   Answering is any change of its status and any write of its `result`. The assignee is
+#   theirs to change too;
+# * once answered, nothing about it changes until that person reopens it, which removes
+#   the answer (`deps._decision_edit_refusal`, `deps._decision_frozen_refusal`);
+# * assignee, parent and binding: the assignee must be able to read and edit where the
+#   decision sits (`deps._decision_assignee_refusal`).
+#
+# PATCH replaces `attributes` wholesale here too, so a decision's fields are
+# written at create.
+# --------------------------------------------------------------------------- #
+
+
+def _decision_status_refusal(status: str | None) -> JSONResponse | None:
+    """400 unless `status` (already normalised) is one a decision may hold."""
+    if status in DECISION_STATUSES:
+        return None
+    return JSONResponse(
+        {"error": "unknown_status", "field": "status",
+         "detail": f"a decision's status is one of {list(DECISION_STATUSES)}, got {status!r}",
+         "allowed": list(DECISION_STATUSES)},
+        status_code=400,
+    )
+
+
+def _workitem_or_receipt(s: Session, n: GraphNode, visible_ids: set[str] | None) -> dict:
+    """`_workitem_payload`, unless the write was the caller's last sight of the item: a
+    decision filed for, or handed to, somebody else. Then its id and no more. Asked of
+    the rule as it stands after the write; `visible_ids` is from before it."""
+    if n.type != DECISION_TYPE or n.id not in _hidden_decision_ids(s):
+        return _workitem_payload(s, n, visible_ids)
+    return {"id": n.id, "type": n.type, "visible": False,
+            "detail": "stored; only its assignee and their agents can read it"}
+
+
+def _decision_cwd_refusal(attrs: dict | None) -> JSONResponse | None:
+    """400 naming `origin.cwd` when it is an absolute path.
+    The schema refuses it too; this answers first, in words, and never echoes
+    the value, since the value is the thing that must not be stored."""
+    origin = (attrs or {}).get("origin")
+    cwd = origin.get("cwd") if isinstance(origin, dict) else None
+    if isinstance(cwd, str) and re.match(ABSOLUTE_PATH_PATTERN, cwd):
+        return JSONResponse(
+            {"error": "invalid_attributes", "field": "origin.cwd",
+             "detail": "`origin.cwd` must be relative to the project, not an absolute path "
+                       "(a leading /, \\ or drive letter): an absolute workstation path "
+                       "normally carries the OS user name"},
+            status_code=400,
+        )
+    return None
+
+
+def _decision_type_change_refusal(old_type: str, new_type: str) -> JSONResponse | None:
+    """400 when a PATCH turns a decision into something else or something else
+    into a decision. Each direction would skip a rule kept at create (assignee,
+    parent, statuses, no children) or put a question into a rollup."""
+    if old_type != new_type and DECISION_TYPE in (old_type, new_type):
+        return JSONResponse(
+            {"error": "decision_type_fixed", "field": "type",
+             "detail": f"a {old_type!r} cannot become a {new_type!r}: a decision is created as "
+                       f"one through POST /api/workitem and stays one"},
+            status_code=400,
+        )
+    return None
+
+
 def owner_retired_refusal() -> JSONResponse:
     """TASK-1120: `owner` IS RETIRED ON WORKITEMS, and this route says so out
     loud instead of dropping the field.
@@ -948,6 +1073,12 @@ def _minting_project_key(s: Session, parent_id: str | None,
     return row[0] if row and row[0] else None
 
 
+#: The types whose id the server mints (`allocate_task_id`, or `KEY-n` under a
+#: keyed project); every other type takes a caller-supplied slug. A decision is
+#: minted like a task: it is filed mid-session, when nobody is there to choose one.
+_MINTED_TYPES = ("task", DECISION_TYPE)
+
+
 @router.post("/api/workitem")
 def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
     """Create a workitem — node, acceptance, parent edge, binding, depends_on
@@ -970,7 +1101,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
     half-created task with no parent, the invisible-work failure ADR 0028
     warns about, cannot reach the database from this route.
 
-    ID. A `task` id is ALWAYS minted via `models_graph.allocate_task_id` —
+    ID. A `task` or `decision` id is ALWAYS minted via `models_graph.allocate_task_id` —
     never accepted from the caller (see `WorkitemWrite`'s docstring). An
     `epic`/`story` id is ALWAYS caller-supplied (no minter exists for those).
     Note the one accepted consequence of `allocate_task_id`'s own contract:
@@ -1025,14 +1156,44 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
     if refusal is not None:
         return refusal
 
+    # The decision's rules that need no database, up here
+    # for the same reason — a refused decision spends no id. Status defaults to
+    # `pending` and is stored normalised; the parent is required (its order is
+    # checked below, with every other type's); the assignee defaults to the
+    # person responsible for the caller (an agent's linked person, ADR 0034, or
+    # the signed-in person), and without one the create is refused.
+    assignee_value = body.assignee
+    if body.type == DECISION_TYPE:
+        if wanted_status is None:
+            wanted_status = _norm((body.attributes or {}).get("status")) or "pending"
+        refusal = _decision_status_refusal(wanted_status) or _decision_cwd_refusal(body.attributes)
+        if refusal is not None:
+            return refusal
+        if not body.parent:
+            return JSONResponse(
+                {"error": "parent_required", "field": "parent",
+                 "detail": f"a decision needs a parent: the {' / '.join(WORKITEM_LADDER)} it concerns"},
+                status_code=400,
+            )
+        if assignee_value is None:
+            assignee_value = _responsible_user_id(auth.current_principal.get())
+            if assignee_value is None:
+                return JSONResponse(
+                    {"error": "assignee_required", "field": "assignee",
+                     "detail": "a decision always has an assignee, the person who must answer it; "
+                               "none was given and the caller is linked to no person (ADR 0034)"},
+                    status_code=400,
+                )
+
     with session() as s:
-        # -- id: minted for a task, caller-supplied (slug) for epic/story ---- #
+        # -- id: minted for a task and a decision, caller-supplied
+        # -- (slug) for epic/story ------------------------------------------ #
         mint_unkeyed_now = False
-        if body.type == "task":
+        if body.type in _MINTED_TYPES:
             if body.id is not None:
                 return JSONResponse(
                     {"error": "id_is_minted",
-                     "detail": "a task id is minted by the server (models_graph.allocate_task_id); "
+                     "detail": f"a {body.type} id is minted by the server (models_graph.allocate_task_id); "
                                "do not supply one"},
                     status_code=400,
                 )
@@ -1083,12 +1244,16 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
             # check below (409 family_mismatch, unchanged). Self and cycle cannot
             # arise for a node that does not exist yet (an existing id is a 409
             # below), so only the order can refuse here.
-            if parent_node.type in WORK_HIERARCHY_RANK:
+            # Every workitem type, so a decision parent (`parent_is_leaf`)
+            # is refused here too; for epic/story/task this is the same set as
+            # the ladder it read before.
+            # A decision is always checked: its parent is on the ladder or refused.
+            if parent_node.type in WORKITEM_TYPES or body.type == DECISION_TYPE:
                 order_err = _check_work_parent(s, None, body.type, parent_node)
                 if order_err is not None:
                     return order_err
 
-        if body.type == "task" and mint_unkeyed_now:
+        if body.type in _MINTED_TYPES and mint_unkeyed_now:
             node_id = models_graph.allocate_task_id(s)
 
         # -- binding: at most one — a brand-new node has no prior edges, so ---
@@ -1139,7 +1304,11 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
         # a bad assignee arriving after the insert would leave a created-then-
         # rolled-back id, and workitem ids come from a sequence — a burned
         # number is accepted for a real creation, not for a typo'd uuid.
-        assignee_id, refusal = _resolve_assignee(s, body.assignee)
+        assignee_id, refusal = _resolve_assignee(s, assignee_value)
+        if refusal is None and body.type == DECISION_TYPE:
+            refusal = _decision_assignee_refusal(s, assignee_id, [body.parent, body.binding])
+            if refusal is None and (wanted_status != "pending" or body.result is not None):
+                refusal = _decision_answer_refusal(assignee_id)
         if refusal is not None:
             return refusal
 
@@ -1192,7 +1361,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
         # -- a caller-supplied id, LAST ---------------------------------------
         # Every other refusal comes first, so a request that would be refused
         # anyway gets the same answer whether or not its id is in use.
-        if body.type != "task":
+        if body.type not in _MINTED_TYPES:
             taken = _node_id_taken(s, node_id)
             if taken is not None:
                 return taken
@@ -1263,7 +1432,7 @@ def create_workitem(body: WorkitemWrite, request: Request) -> JSONResponse:
 
         recompute_derived(s)
         s.refresh(n)
-        return JSONResponse(payload_fields.add_warnings(_workitem_payload(s, n, _wi_visible), ignored),
+        return JSONResponse(payload_fields.add_warnings(_workitem_or_receipt(s, n, _wi_visible), ignored),
                             status_code=201)
 
 
@@ -1297,7 +1466,8 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
 
     # `approval` is never a node field: excluded here so the setattr loop below
     # cannot see it, and read off `body` where it matters.
-    updates = body.model_dump(exclude_unset=True, exclude={"csrf_token", "approval", "replace_binding"})
+    updates = body.model_dump(exclude_unset=True, exclude={
+        "csrf_token", "approval", "replace_binding", "question_revision"})
     approval_provided = "approval" in body.model_fields_set
 
     if "type" in updates and updates["type"] not in WORKITEM_TYPES:
@@ -1399,6 +1569,54 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         if "owner" in updates:
             return owner_retired_refusal()
 
+        if n.type != DECISION_TYPE and "question_revision" in body.model_fields_set:
+            ignored.append(_revision_ignored())
+            refused = payload_fields.strict_refusal(ignored)
+            if refused is not None:
+                return refused
+
+        # A decision keeps its rules on every PATCH. Only
+        # reached for a decision, or for a type change to or from one; every
+        # other PATCH passes straight through.
+        refusal = _decision_type_change_refusal(n.type, updates.get("type") or n.type)
+        if refusal is not None:
+            return refusal
+        if n.type == DECISION_TYPE:
+            if status_was_set:
+                refusal = _decision_status_refusal(wanted_status)
+            elif updates.get("attributes") is not None:
+                refusal = _decision_status_refusal(_norm(updates["attributes"].get("status")))
+            if refusal is None and updates.get("attributes") is not None:
+                refusal = _decision_cwd_refusal(updates["attributes"])
+            if refusal is None and "assignee" in updates and updates["assignee"] is None:
+                refusal = JSONResponse(
+                    {"error": "assignee_required", "field": "assignee",
+                     "detail": "a decision always has an assignee, the person who must answer it; "
+                               "reassign it to another person instead of clearing it"},
+                    status_code=400,
+                )
+            if refusal is None and "parent" in updates and updates["parent"] is None:
+                refusal = JSONResponse(
+                    {"error": "parent_required", "field": "parent",
+                     "detail": f"a decision needs a parent: move it under another "
+                               f"{' / '.join(WORKITEM_LADDER)} instead of clearing it"},
+                    status_code=400,
+                )
+            if refusal is None:
+                if status_was_set:
+                    now = wanted_status
+                elif updates.get("attributes") is not None:
+                    now = _norm(updates["attributes"].get("status"))
+                else:
+                    now = _norm((n.attributes or {}).get("status"))
+                refusal, reopens = _decision_edit_refusal(
+                    s, n, now, status_named=status_was_set, result="result" in updates,
+                    other=bool(set(updates) - {"result"}), revision=body.question_revision)
+                if reopens:
+                    updates.setdefault("result", None)   # the old answer goes
+            if refusal is not None:
+                return refusal
+
         # (a) continued: WHO approved is checked against the accounts here,
         # after the item is known to exist and be visible, so a hidden item
         # still 404s exactly like an absent one.
@@ -1452,6 +1670,8 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         new_assignee_id = None
         if assignee_provided:
             new_assignee_id, refusal = _resolve_assignee(s, assignee_value)
+            if refusal is None and n.type == DECISION_TYPE and new_assignee_id != n.assignee_user_id:
+                refusal = _decision_answer_refusal(n.assignee_user_id)   # theirs to hand on
             if refusal is not None:
                 return refusal
 
@@ -1674,22 +1894,34 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
         if refused is not None:
             return refused
 
+        if n.type == DECISION_TYPE and (assignee_provided or parent_provided or binding_provided):
+            refused = _decision_assignee_refusal(s, n.assignee_user_id, [workitem_id])
+            if refused is not None:
+                s.rollback()
+                return refused
+
         # TASK-1045. `changed_fields` is field NAMES only (see the same note on
         # `edit_node`), widened here with the sub-record flags this route owns
         # and the generic one does not — `acceptance`, `result`, `parent`,
         # `binding`, `depends_on` are not `node` columns, so they would
         # otherwise vanish from the record of an edit that was entirely about
         # them.
+        # An item that only gained or lost a decision to wait for says nothing here: this
+        # event is for everyone who reads the item, and the edge's own event is not.
+        moved_deps = [e.dst for e in added_edges if e.edge_type == "depends_on"] + [
+            snap["dst"] for snap in removed_edges if snap["edge_type"] == "depends_on"]
+        only_decisions = (n.type != DECISION_TYPE and bool(moved_deps) and set(s.scalars(
+            select(GraphNode.type).where(GraphNode.id.in_(moved_deps))).all()) == {DECISION_TYPE})
         touched = list(changed_fields)
         for flag, label in ((acceptance_provided, "acceptance"), (result_provided, "result"),
                             (parent_provided, "parent"), (binding_provided, "binding"),
-                            (dep_provided, "depends_on")):
+                            (dep_provided and not only_decisions, "depends_on")):
             if flag:
                 touched.append(label)
         if touched:
             record_graph_event(s, "node.update", entity_type="node", entity_id=workitem_id,
                                detail={"fields": sorted(touched), "via": "workitem"})
-        elif not (status_was_set or assignee_provided):
+        elif not (status_was_set or assignee_provided or only_decisions):
             # No field to apply: no event below either, and the answer is the stored item, so
             # this is a read (audit_log). Not refused: a body of only unknown keys is a 200
             # with `warnings` by contract (STORY-oss-14).
@@ -1732,7 +1964,7 @@ def patch_workitem(workitem_id: str, body: WorkitemPatch, request: Request) -> J
 
         recompute_derived(s)
         s.refresh(n)
-        payload = _workitem_payload(s, n, _wi_visible)
+        payload = _workitem_or_receipt(s, n, _wi_visible)
         if was_git:
             payload["detached_from_git"] = True
             payload["note"] = (
@@ -1836,7 +2068,7 @@ def _workitem_or_refusal(s: Session, workitem_id: str, need: str | None = None):
     return n, None
 
 
-def _session_only_refusal() -> JSONResponse | None:
+def _session_only_refusal(detail: str | None = None) -> JSONResponse | None:
     """403 unless the caller is a browser session. Fails closed on no principal,
     for `acceptance_rail_refusal`'s reason."""
     principal = auth.current_principal.get()
@@ -1844,9 +2076,9 @@ def _session_only_refusal() -> JSONResponse | None:
         return None
     return JSONResponse(
         {"error": "decision_needs_a_person",
-         "detail": "Approving or rejecting an acceptance proposal is a person's decision, "
-                   "made from a browser session on the board. A token cannot make it, "
-                   "whatever its scopes.",
+         "detail": detail or "Approving or rejecting an acceptance proposal is a person's decision, "
+                             "made from a browser session on the board. A token cannot make it, "
+                             "whatever its scopes.",
          "principal_kind": (principal.kind if principal else None)},
         status_code=403)
 
@@ -1914,6 +2146,9 @@ def propose_acceptance(workitem_id: str, body: AcceptanceProposalWrite, request:
 
     with session() as s:
         n, refusal = _workitem_or_refusal(s, workitem_id, rbac.EDITOR)
+        if refusal is not None:
+            return refusal
+        refusal = _decision_frozen_refusal(s, workitem_id)
         if refusal is not None:
             return refusal
         current = _acceptance_list(s, workitem_id)
@@ -2039,6 +2274,49 @@ def reject_acceptance_proposal(workitem_id: str, proposal_id: str, body: Accepta
         decided = _proposal_json(p)
         s.commit()
     return JSONResponse({"proposal": decided})
+
+
+class AuditRead(BaseModel):
+    #: Why the decision is read, in the reader's own words. Stored, and shown to its person.
+    purpose: str
+    csrf_token: str | None = None
+
+
+#: The longest purpose accepted; a sentence or two is enough.
+AUDIT_PURPOSE_MAX = 1000
+
+
+@router.post("/api/workitem/{workitem_id}/audit-read")
+def audit_read_decision(workitem_id: str, body: AuditRead, request: Request) -> JSONResponse:
+    """Read ONE decision assigned to somebody else, for audit.
+
+    An instance owner signed in as a person, never a token, with a stated `purpose` every
+    time. Each read is recorded as `node.decision.audit_read` on the decision (who, when and
+    the purpose), and its assignee reads that in the decision's history; the row is
+    committed before the content is returned. It gives nothing but this one answer: the
+    decision stays absent from every other route for the caller, and nothing lists them, so
+    the id has to be known. An id that is not a decision is a 404, like one that is not there."""
+    refused = auth.guard_write(request, body.csrf_token)
+    if refused is not None:
+        return refused
+    refused = _session_only_refusal("Reading somebody else's decision for audit is done in person, "
+                                    "from a browser session.") or _require_owner()
+    if refused is not None:
+        return refused
+    purpose = body.purpose.strip()
+    if not purpose or len(purpose) > AUDIT_PURPOSE_MAX:
+        return JSONResponse(
+            {"error": "purpose_required", "field": "purpose",
+             "detail": f"say why you read it, in 1 to {AUDIT_PURPOSE_MAX} characters"},
+            status_code=400)
+    with session() as s:
+        n = s.get(GraphNode, workitem_id)
+        if n is None or n.type != DECISION_TYPE:
+            return JSONResponse({"error": f"unknown node {workitem_id!r}"}, status_code=404)
+        record_graph_event(s, "node.decision.audit_read", entity_type="node", entity_id=workitem_id,
+                           detail={"purpose": purpose})
+        s.commit()
+        return JSONResponse(_workitem_payload(s, n, _visible_node_ids(s)))
 
 
 def _search_node_ids(s: Session, q: str) -> set[str]:

@@ -582,6 +582,9 @@ WRITE_SCOPE_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/api/workitem/{workitem_id}/acceptance-proposal"): "write",
     ("POST", "/api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/approve"): "admin",
     ("POST", "/api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/reject"): "admin",
+    # Reading somebody else's decision for audit. An owner's browser session only (the
+    # route refuses every token itself); `admin` is the belt, as above.
+    ("POST", "/api/workitem/{workitem_id}/audit-read"): "admin",
     ("PUT", "/api/node/{node_id}/doc"): "write",
     ("DELETE", "/api/node/{node_id}/doc"): "admin",
     ("POST", "/api/node/{node_id}/intent"): "write",

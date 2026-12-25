@@ -21,6 +21,11 @@ WHO MAY CALL IT. Two callers, and nobody else gets anything but a 403:
 403, not 404: as `deps._require_owner` argues, there is nothing to hide about the
 existence of an admin surface.
 
+WHAT IT LEAVES OUT: the events of decisions assigned to somebody else, and their ids in
+the reads. An owner has no other way to them either, except the recorded audit read
+(`POST /api/workitem/{id}/audit-read`), whose event is on the decision and is its
+person's to read.
+
 WHAT IT NEVER CONTAINS: content read, search strings, passwords or their hashes,
 token values or digests, session ids or their digests. The line functions name every
 key they emit; nothing is serialised from a row wholesale.
@@ -40,6 +45,7 @@ import auth
 import audit_log
 import models_auth
 from db import session
+from deps import _responsible_user_id
 from routers.events import _event_time_bound
 
 router = APIRouter()
@@ -96,6 +102,7 @@ def audit_export(since: str | None = None, until: str | None = None,
                            f"{', '.join(audit_log.EXPORT_KINDS)}."},
                 status_code=400)
 
-    return StreamingResponse(audit_log.export_lines(wanted, since_ts, until_ts),
+    person_id = _responsible_user_id(auth.current_principal.get())
+    return StreamingResponse(audit_log.export_lines(wanted, since_ts, until_ts, person_id),
                              media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store"})

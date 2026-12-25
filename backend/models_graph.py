@@ -830,6 +830,10 @@ GRAPH_EVENT_ACTIONS = (
     "node.comment.create",
     "node.comment.update",
     "node.comment.delete",
+    # An instance owner read somebody else's decision on the audit path (`POST
+    # /api/workitem/{id}/audit-read`). Recorded on the decision, so its assignee reads who
+    # did it, when and why (detail.purpose).
+    "node.decision.audit_read",
     # STORY-atlas-config-panel, phase 2: an owner changed a setting from the board. Recorded on
     # the setting's part node (`atlas-system*`); detail names the setting, from/to and sources.
     # Never a secret: none is changeable (routers/config.py).

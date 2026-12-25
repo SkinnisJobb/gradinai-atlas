@@ -8,7 +8,7 @@ audience: user
 
 > **Generated.** This page is produced by `tools/gen_api_ref.py` from the FastAPI app in `backend/main.py`. Edit the route, not this page. `python tools/gen_api_ref.py --check` fails when the page is out of date.
 
-The default install serves **92 routes** (method and path pairs). The app publishes no OpenAPI document, Swagger UI or ReDoc page: those endpoints are switched off, and this page is built from the schema in-process instead.
+The default install serves **93 routes** (method and path pairs). The app publishes no OpenAPI document, Swagger UI or ReDoc page: those endpoints are switched off, and this page is built from the schema in-process instead.
 
 ## How access works
 
@@ -1367,6 +1367,23 @@ Not in the OpenAPI schema (`include_in_schema=False`).
 - `200` Successful Response (application/json)
 - `422` Validation Error (application/json: [HTTPValidationError](#httpvalidationerror))
 
+#### `POST /api/workitem/{workitem_id}/audit-read`
+
+**Audit Read Decision.** Read ONE decision assigned to somebody else, for audit.
+
+**Auth:** Signed in: a session cookie or an `Authorization: Bearer` token. Write: a token needs the `admin` scope; a session needs the CSRF token from `GET /api/me` and an allowed Origin.
+
+| Parameter | In | Type | Required | Default | Description |
+|---|---|---|---|---|---|
+| `workitem_id` | path | string | yes |  |  |
+
+**Request body** (application/json, required): [AuditRead](#auditread)
+
+**Responses:**
+
+- `200` Successful Response (application/json)
+- `422` Validation Error (application/json: [HTTPValidationError](#httpvalidationerror))
+
 #### `GET /api/workitems`
 
 **List Workitems.** List/filter/search workitems WITHOUT downloading the whole graph.
@@ -1511,6 +1528,13 @@ What a contributor sends to create their own agent credential.
 | `password` | string | yes |  |  |
 | `purpose` | string | yes |  |  |
 | `scopes` | array of string | no |  |  |
+
+### AuditRead
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `csrf_token` | string or null | no |  |  |
+| `purpose` | string | yes |  |  |
 
 ### BindingItem
 
@@ -1674,6 +1698,7 @@ Every field optional; only what's SET on the request body is applied (`exclude_u
 | `key` | string or null | no |  |  |
 | `name` | string or null | no |  |  |
 | `owner` | string or null | no |  |  |
+| `question_revision` | string or null | no |  |  |
 | `source` | string or null | no |  |  |
 | `summary` | string or null | no |  |  |
 | `type` | string or null | no |  |  |
@@ -1745,6 +1770,7 @@ The project's whole binding list, replaced, for `AccessWrite.grants`' reason: tw
 |---|---|---|---|---|
 | `csrf_token` | string or null | no |  |  |
 | `note` | string or null | no |  |  |
+| `question_revision` | string or null | no |  |  |
 | `status` | string or null | no |  |  |
 
 ### ValidationError
@@ -1778,6 +1804,7 @@ Every field `WorkitemWrite` accepts, optional, `exclude_unset` — same contract
 | `owner` | string or null | no |  |  |
 | `parent` | string or null | no |  |  |
 | `priority` | string or null | no |  |  |
+| `question_revision` | string or null | no |  |  |
 | `replace_binding` | boolean | no | `false` |  |
 | `result` | string or null | no |  |  |
 | `status` | string or null | no |  |  |
@@ -1786,7 +1813,7 @@ Every field `WorkitemWrite` accepts, optional, `exclude_unset` — same contract
 
 ### WorkitemWrite
 
-Body for `POST /api/workitem`. `id` is accepted ONLY for `epic`/`story` (caller-supplied slugs — there is no minter for those, per the id-scheme decision); a `task` must NOT supply one — `create_workitem` calls `models_graph.allocate_task_id` and refuses a caller-supplied id outright, per that function's own contract ("no caller should ever construct a task id any other way").
+Body for `POST /api/workitem`. `id` is accepted ONLY for `epic`/`story` (caller-supplied slugs — there is no minter for those, per the id-scheme decision); a `task` or a `decision` must NOT supply one — `create_workitem` calls `models_graph.allocate_task_id` and refuses a caller-supplied id outright, per that function's own contract ("no caller should ever construct a task id any other way").
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
