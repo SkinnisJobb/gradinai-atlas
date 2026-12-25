@@ -118,7 +118,7 @@ def startup() -> None:
     """Boot is now a READ against the graph (TASK-1058,
     STORY-atlas-retire-status-roundtrip). Until this task, `startup()` ran two
     reconcilers here — `_maybe_ingest_backlog()` and `_maybe_ingest_world()` —
-    that read the AgentPlanningSetup markdown and `world_manifest.yaml` and
+    that read the planning repo's markdown and `world_manifest.yaml` and
     upserted/deleted `node`/`edge` rows to match what was on disk. Both are
     GONE, not merely disabled: the backlog and the world manifest have been
     Postgres-authoritative since TASK-1052/1053 (see AGENTS.md's "Shipped

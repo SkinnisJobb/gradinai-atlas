@@ -19,7 +19,7 @@ case-insensitively against `auth_user.subject` and `auth_user.name`. Anything
 that does not match exactly one active human account is REPORTED AND SKIPPED —
 it is not guessed at, and it is not defaulted to the owner. On the corpus as
 measured 2026-08-17 that leaves the three agent-owned rows (`atlas-agent` x2,
-`company-agent` x1) for a human to decide, which is the whole judgement call in
+`other-agent` x1) for a human to decide, which is the whole judgement call in
 this task and is deliberately not automated: an agent is not an assignable
 account (ADR 0034), so there is no right answer for a script to reach.
 

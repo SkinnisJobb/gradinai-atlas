@@ -3,7 +3,7 @@ STORY-oss-11 / ADR 0041 §1 and §3: with `ATLAS_RBAC=projects`, a project is
 sealed from an account that holds no role on it, on every read path — and two
 claims about what that took.
 
-Configuration: the work install's (`ATLAS_RBAC=projects`,
+Configuration: an organisation install's (`ATLAS_RBAC=projects`,
 `ATLAS_DEFAULT_PROJECT_VISIBILITY=private`, `ATLAS_SHARED_PROJECT_ROLE=viewer`),
 set before `app` is imported, as a deployment would.
 

@@ -151,7 +151,7 @@ def main() -> None:
     print("\n-- A. Boot: real startup(), then populate the curated fixture + world --")
     # CHANGED (TASK-1058): app.startup() no longer reads any file.
     # CHANGED AGAIN (testseed): this used to import the 309 markdown files
-    # from a hardcoded 'C:\\Projects\\AgentPlanningSetup' path. It never needed
+    # from a hardcoded path to the planning repo. It never needed
     # THAT corpus -- this script's own subjects are the RDVERIFY fixtures it
     # inserts below, and the import was here only to leave a populated
     # database behind it. `testseed` does that with 27 nodes it can describe,

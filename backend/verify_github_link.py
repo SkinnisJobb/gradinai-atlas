@@ -72,7 +72,7 @@ from models_auth import AuthEvent, AuthUser, GithubLink  # noqa: E402
 
 failures: list[str] = []
 ORIGIN = "https://testserver"
-REPO = "example-org/project-atlas"
+REPO = "example-org/example-repo"
 FAKE_USER_TOKEN = "gho_FAKEUSERTOKEN_must_never_be_stored"
 PW = {"g-owner": "Correct-Horse-Battery-Owner-5!",
       "avery": "Correct-Horse-Battery-Avery-5!",

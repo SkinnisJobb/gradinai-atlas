@@ -6,12 +6,12 @@
 
 WHY THIS EXISTS. Until now, twelve `verify_*.py` scripts got a populated
 database the only way that was available when they were written: by importing
-the 309 markdown files in `C:\\Projects\\AgentPlanningSetup\\backlog`. That was
+the 309 markdown files in a separate planning repo's backlog. That was
 never a deliberate choice about test data. It has three consequences, and all
 three are biting:
 
   1. **It pins the suite to one Windows workstation.** The server cannot even
-     clone that repo (its deploy key is scoped to `project-atlas`), so the
+     clone that repo (its deploy key is scoped to this repo alone), so the
      suite cannot run where the Docker and the Postgres already are.
   2. **The corpus is frozen.** Workitems have been Postgres-native since
      TASK-1060; TASK-1063 onward were filed through the API and have no files

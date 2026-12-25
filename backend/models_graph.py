@@ -17,7 +17,7 @@ Design notes (see the report back to the reviewer for the full rationale):
     SQLAlchemy `before_flush` event so it fires for ANY session/write path (the
     backlog ingester, a future API, a REPL), not just one call site.
   * `node.id` reuses the backlog's own human-readable ids (`TASK-850`,
-    `STORY-atlas-object-graph`, `EPIC-project-atlas`, ...) rather than a
+    `STORY-atlas-object-graph`, `EPIC-atlas`, ...) rather than a
     surrogate integer/UUID. That keeps ingestion idempotent by natural key and
     keeps `source` (git path) and `id` correlated for humans reading the DB
     directly. It lives in a different table (`node`, not `component`) so there
@@ -417,7 +417,7 @@ class Node(Base):
     #   * an authored `completed:` frontmatter date always wins — it is the only
     #     source that survives a DB rebuild, and the only one that can speak
     #     about work finished before Atlas ever saw it (backfilled from git by
-    #     AgentPlanningSetup/scripts/backfill-completed-dates.py);
+    #     the planning repo's scripts/backfill-completed-dates.py);
     #   * otherwise Atlas stamps the moment it FIRST observed the node done, and
     #     never moves that stamp while it stays done — this is why the ingest is
     #     a diff-based upsert and not a purge+rebuild (see ingest_graph's
@@ -522,12 +522,12 @@ class AcceptanceCriterion(Base):
 # impossible — a `PATCH` that never touches `workitem_result` cannot destroy
 # it, no matter what it does to `body`.
 #
-# Measured against the real corpus (C:\Projects\AgentPlanningSetup\backlog,
+# Measured against the real corpus (the planning repo's backlog,
 # 2026-08-10, 306 files): 221 carry exactly one result-ish heading (218
 # `## Result`, 3 `## Outcome`; `Results` is matched too — see RES below — but
 # 0 files in this corpus use it), never two, and 85 carry none. In 9 of the
 # 221 the section is NOT the last thing in the body (e.g.
-# `epic-company-formation/epic.md` has Sequencing/Key numbers/Rejected/Parked/
+# `epic-example/epic.md` has Sequencing/Key numbers/Rejected/Parked/
 # "Acceptance for epic close" after it) — see `split_result` below for how
 # that is handled.
 # --------------------------------------------------------------------------- #
@@ -1058,7 +1058,7 @@ class WorkitemCommentRevision(Base):
 # --------------------------------------------------------------------------- #
 # The `## Result` splitter (TASK-1063) — PROVEN over the real corpus before
 # being written this way: run over all 306 files at
-# C:\Projects\AgentPlanningSetup\backlog on 2026-08-10, 221 round-trip
+# the planning repo's backlog on 2026-08-10, 221 round-trip
 # byte-for-byte through split_result -> reassemble, 0 failures, and the other
 # 85 correctly produce no row. Fence-aware H2 detection (skip `##` lines
 # inside a ``` or ~~~ fenced code block) and naive H2 detection gave IDENTICAL
@@ -1108,7 +1108,7 @@ def split_result(body: str) -> tuple[str, str, str, int] | None:
     Takes the block to the NEXT `##` heading, never to end-of-file — 9 of the
     221 real files that carry a result section have real content AFTER it
     (Sequencing, Key numbers, Rejected, Parked, "Acceptance for epic close"
-    in `epic-company-formation/epic.md`, for instance); splitting to EOF would
+    in `epic-example/epic.md`, for instance); splitting to EOF would
     silently swallow that content into the result row instead of leaving it in
     `body_without_result`.
 
@@ -1569,7 +1569,7 @@ def contains_would_loop(s: Session, parent_id: str, child_id: str) -> bool:
 # --------------------------------------------------------------------------- #
 # status_override / base_status / the three-way merge — DELETED (TASK-1056,
 # STORY-atlas-retire-status-roundtrip). The table existed for exactly one
-# reason: the backlog markdown in AgentPlanningSetup used to be the source of
+# reason: the backlog markdown in the planning repo used to be the source of
 # truth for a workitem's status, and Atlas genuinely could not write it — so a
 # board click landed in this separate overlay instead, and
 # `ingest_graph.reconcile_status_overrides` reconciled it against the file on

@@ -685,9 +685,8 @@ PRIVACY_CONTACT = SETTINGS.privacy_contact
 #: (TASK-1459). Plain text, escaped where it is rendered.
 PRIVACY_HOSTING = SETTINGS.privacy_hosting
 
-#: The controller, TODAY. GDPR attaches to whoever is controller at the time,
-#: and the company does not exist yet (registration is deferred to ~2026-10),
-#: so the answer is a natural person and saying otherwise would be false.
+#: The controller, TODAY. GDPR attaches to whoever is controller at the time, a
+#: natural person or an organisation, so each install names its own.
 #: The value is `distribution.DEFAULT_PRIVACY_CONTROLLER` (STORY-oss-23 A4b) unless
 #: `ATLAS_PRIVACY_CONTROLLER` overrides it. Plain text, escaped where it is rendered.
 PRIVACY_CONTROLLER = SETTINGS.privacy_controller

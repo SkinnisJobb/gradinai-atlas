@@ -1,7 +1,7 @@
 """
 TASK-1468 / ADR 0051 (amends ADR 0041): the creator owns a new project root.
 
-Configuration: the work install's, as `deploy/oss/.env.example` ships it
+Configuration: an organisation install's, as `deploy/oss/.env.example` ships it
 (`ATLAS_RBAC=projects`, `ATLAS_DEFAULT_PROJECT_VISIBILITY=private`,
 `ATLAS_SHARED_PROJECT_ROLE=viewer`, `ATLAS_INSTANCE_ADMIN_IMPLICIT_PROJECT_OWNER=0`).
 That is where the defect was found, in a clean-VM install test on 2026-11-02:

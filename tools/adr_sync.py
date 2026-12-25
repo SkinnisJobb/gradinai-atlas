@@ -16,7 +16,7 @@ else the ATLAS_ADR_SOURCES environment variable (a path). With neither, the tool
 configure it and exits 0 having done nothing. `tools/adr_sources.example.json` shows the shape.
 The homelab's own config is `deploy/homelab/adr_sources.json`:
 
-    python tools/adr_sync.py --config deploy/homelab/adr_sources.json --root C:/Projects
+    python tools/adr_sync.py --config deploy/homelab/adr_sources.json --root <parent of the checkouts>
 
 THE IDS (ADR 0045). Each ADR gets its project's prefix plus a 3-digit sequence: AT001. A
 project's sequence follows its files' legacy numbers in order, and an id once written is never

@@ -1,6 +1,6 @@
 """OIDC single sign-on on the live OSS install (install smoke, the SSO leg; STORY-oss-13).
 
-The stack is the one every earlier leg used, with atlas-api recreated on the work install's
+The stack is the one every earlier leg used, with atlas-api recreated on an organisation install's
 sign-in settings as deploy/oss/.env.example writes them (ATLAS_AUTH_PROVIDERS=oidc,
 ATLAS_LOCAL_LOGIN=break-glass, a required group, a group map, a 12 h session) and a throwaway
 OpenID provider beside it (tests/sso/docker-compose.idp.yml). Each login here is the REAL
