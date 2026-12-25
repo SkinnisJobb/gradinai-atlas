@@ -179,6 +179,33 @@ For maintainers of the repository the install is made from. Nothing creates a ta
 
 Newest first. Each section is what the GitHub release shows for that tag.
 
+## v0.2.0-alpha
+
+A pre-release, the fifth alpha. It adds decisions and a Postgres image without the known
+vulnerabilities of the last one. There is no new setting, and the schema step adds one work item
+type by itself. The upgrade is backup, checkout, pull or rebuild, `up`, then the collation check.
+
+- **Decisions:** a new work item type, `decision`: a question that work waits on and one person must
+  answer. An agent or a person files it under an epic, story or task, with options and a
+  recommendation if there are any. Only its assignee and their agents can read it, and only the
+  assignee answers it, on the board. An answer belongs to the question as it was read: if the
+  question changed, the answer is refused. An instance owner can read one with a stated purpose,
+  which the assignee sees ([Concepts](guides/concepts.md#decisions)).
+- **Security patches:** `atlas-postgres` is now built on the official `postgres:16` image, with only
+  the pgvector extension taken from pgvector's own. That removes 20 known vulnerabilities rated high
+  (in Kerberos, OpenSSL, zstd, glibc, zlib and passwd). What is left in the accepted list is five in
+  the Caddy image and two in the optional gateway image, for which no fixed stable image exists yet
+  (`tools/ci/sca-accepted.json`, until 2027-01-10).
+- **TLS:** with `CADDY_TLS_MODE=acme-cloudflare` the certificate for the internal names no longer
+  carries the public name.
+- **Product page:** a link to the repository and a link preview.
+- **Settings:** none new.
+- **One-time steps:** none.
+- **Going back to v0.1.0-alpha:** works on the same data, but that version does not know who may read
+  a decision. Answer or delete the open ones first if they hold something others should not see.
+- **Postgres image:** changed (new base image, still PostgreSQL 16 on Debian 13, still pgvector
+  0.8.7). Run the collation check in [INSTALL section 10](INSTALL.md#10-upgrading).
+
 ## v0.1.0-alpha
 
 A pre-release, the fourth alpha, and the first MINOR one: it adds settings, all optional, and changes

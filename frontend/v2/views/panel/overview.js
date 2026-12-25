@@ -14,6 +14,7 @@ import { workCounts, ancestry, boundNode, epicOf, storyOf, cmpNodes, parentChoic
 import { el, button, statusPill, attColor, priorityTag, labelChips } from "../../ui/dom.js";
 import { md, runDiagrams } from "../../ui/md.js";
 import { setStatus, STATUS_CHOICES, patchWorkitem, fetchJSON, getAcceptanceProposal, decideAcceptanceProposal } from "../../core/api.js";
+import { DECISION_TYPE, DECISION_STATUS_CHOICES, decisionOptions, answerFields } from "../../core/decision.js";
 import { acceptanceDiff, diffCounts, attestedLine } from "../../core/acceptance.js";
 import { toast } from "../../ui/toast.js";
 import { changeBinding } from "./binding.js";
@@ -55,7 +56,7 @@ export function renderOverview(body, ctx) {
     fact("Works on", bindingControl(ctx, full, boundNode(ix, id)));
     const ep = epicOf(ix, id); if (ep && ep !== id) fact("Epic", workLink(ctx, ep));
     const st = storyOf(ix, id); if (st) fact("Story", workLink(ctx, st));
-    if (n.type !== "epic") fact("Parent", parentControl(ctx));
+    if (n.type !== "epic") fact("Parent", decisionParent(ctx, n) || parentControl(ctx));
     if (full.completed_at) fact("Finished", new Date(full.completed_at).toLocaleDateString());
     s.append(dl);
   } else if (full.key) {
@@ -89,6 +90,9 @@ export function renderOverview(body, ctx) {
       () => store.set({ board: true, scope: id }), "linkbtn"));
   }
 
+  // ---- a decision: the question's options and the answer, before anything else about it
+  if (n && n.type === DECISION_TYPE) decisionAnswer(body, ctx, full, full.status || n.status);
+
   // ---- what it is
   const sd = section(body, "Description");
   const text = isWork ? full.body : (full.abstract || full.body);
@@ -109,7 +113,7 @@ export function renderOverview(body, ctx) {
     sa.append(textEditor(ctx, "Edit acceptance", acc.map((a) => (typeof a === "string" ? a : a.text || "")).join("\n"),
       (v) => ({ acceptance: v.split("\n").map((x) => x.trim()).filter(Boolean) }), "One criterion per line."));
     sa.append(acceptanceReview(ctx));
-    if (full.result) { const sr = section(body, full.result_heading || "Result"); sr.append(md(full.result)); }
+    if (full.result && n.type !== DECISION_TYPE) { const sr = section(body, full.result_heading || "Result"); sr.append(md(full.result)); }
   }
 
   // ---- where to read more
@@ -229,8 +233,9 @@ export function workLink(ctx, wid) {
  */
 function statusControl(ctx, current, revision) {
   const box = el("div", "statusctl"), row = el("div", "seg"), err = el("div", "err");
+  const choices = ctx.node && ctx.node.type === DECISION_TYPE ? DECISION_STATUS_CHOICES : STATUS_CHOICES;
   row.setAttribute("role", "group"); row.setAttribute("aria-label", "Set the status");
-  for (const c of STATUS_CHOICES) {
+  for (const c of choices) {
     const b = button(c.label, () => {
       if (c.value === current) return;
       for (const x of row.querySelectorAll("button")) /** @type {HTMLButtonElement} */ (x).disabled = true;
@@ -251,9 +256,61 @@ function statusControl(ctx, current, revision) {
     b.setAttribute("aria-pressed", String(c.value === current));
     row.append(b);
   }
-  if (!STATUS_CHOICES.some((c) => c.value === current) && current) row.prepend(statusPill(current));
+  if (!choices.some((c) => c.value === current) && current) row.prepend(statusPill(current));
   box.append(row, err);
   return box;
+}
+
+/**
+ * A decision's options and its answer. While it waits: choosing an option puts its label in
+ * the box, and Answer saves the text and `done` in one write, for the question as it is shown
+ * here (`revision`). Once answered: the answer. Setting it back to pending removes that.
+ * @param {HTMLElement} body @param {any} ctx @param {any} full @param {string} status
+ */
+function decisionAnswer(body, ctx, full, status) {
+  const waiting = status === "pending", options = decisionOptions(full.attributes);
+  const s = section(body, waiting ? "Your answer" : "Answer");
+  const err = el("div", "err"), form = el("div", "editform");
+  const ta = /** @type {HTMLTextAreaElement} */ (el("textarea", "edit-ta"));
+  ta.rows = 4; ta.setAttribute("aria-label", "Your answer");
+  if (!waiting) s.append(full.result ? md(full.result) : el("div", "empty", "No answer was written."));
+  if (options.length) {
+    const ul = el("ul", "dec-options");
+    for (const o of options) {
+      const li = el("li");
+      li.append(waiting ? button(o.label, () => { ta.value = o.label; ta.focus(); }, "linkbtn") : el("span", null, o.label));
+      if (o.recommended) li.append(el("span", "ichip", "recommended"));
+      for (const t of [o.detail, o.reason]) if (t) li.append(md(t));
+      ul.append(li);
+    }
+    s.append(ul);
+  }
+  if (!waiting) return;
+  const save = button("Answer", () => {
+    const fields = answerFields(ta.value, full.question_revision);
+    if (!fields) { err.textContent = "Write the answer first."; ta.focus(); return; }
+    save.disabled = true; err.textContent = "";
+    patchWorkitem(ctx.id, fields).then(() => { toast(`${ctx.id}: answered`); ctx.store.set({ stale: Date.now() }); })
+      .catch((e) => {
+        // The text stays: a changed question must be read again, not answered from here.
+        save.disabled = false; err.textContent = ((e && e.message) || "Could not save the answer.")
+          + (e && e.code === "question_changed" ? ". Copy your answer, then close and open this item." : "");
+      });
+  }, "btn primary");
+  const row = el("div", "pactions");
+  row.append(save);
+  form.append(ta, row, err);
+  s.append(form);
+}
+
+/**
+ * A decision's parent is the item it concerns, of any rank, so the move picker has no choices
+ * for it (`parentChoices`); show the link instead.
+ * @param {any} ctx @param {any} n
+ */
+function decisionParent(ctx, n) {
+  const cur = n.type === DECISION_TYPE ? ctx.ix.workParent.get(ctx.id) : null;
+  return cur ? workLink(ctx, cur) : null;
 }
 
 /**
