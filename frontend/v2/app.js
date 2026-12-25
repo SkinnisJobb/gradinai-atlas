@@ -131,6 +131,13 @@ window.addEventListener("atlas:popout", (e) => {
 });
 store.subscribe(["board", "selected", "dashboard"], syncVisibility);
 
+// The graph index, for a dashboard box that needs edges: settled once the load below is.
+/** @type {(ix: import("./core/graph-model.js").Index) => void} */ let graphLoaded;
+/** @type {(err: unknown) => void} */ let graphFailed;
+const graphIndex = /** @type {Promise<import("./core/graph-model.js").Index>} */ (new Promise((ok, no) => { graphLoaded = ok; graphFailed = no; }));
+graphIndex.catch(() => { /* the graph pane says so; a box that waits for it does too */ });
+const graph = () => graphIndex.then((ix) => ({ ix, me: /** @type {string|null} */ (store.get().me) }));
+
 /** @type {Promise<{refresh: () => Promise<void>}|null>|null} */
 let dash = null;
 const syncDash = () => {
@@ -138,7 +145,7 @@ const syncDash = () => {
   if (!on) return;
   if (dash) { dash.then((d) => d && d.refresh()); return; }
   dash = Promise.all([import("./views/dashboard/dashboard.js"), import("./views/dashboard/boxes.js")])
-    .then(([m, b]) => m.mountDashboard(dashPane, { boxes: b.BOXES, prefs, api: { fetchJSON, sendJSON } }))
+    .then(([m, b]) => m.mountDashboard(dashPane, { boxes: b.BOXES, prefs, api: { fetchJSON, sendJSON, graph } }))
     .catch(() => { placeholder(dashPane, "Dashboard", "The dashboard could not load."); return null; });
 };
 store.subscribe(["dashboard", "rev"], syncDash);
@@ -261,6 +268,7 @@ Promise.all([fetchJSON("/api/me"), fetchJSON(GRAPH_URL), VOCAB]).then(async ([me
   store.set({ vocab: vocabularyFrom(vocabBody) });
   const vocab = () => /** @type {import("./core/vocabulary.js").Vocabulary} */ (store.get().vocab);
   const ix = buildIndex(graph, vocab());
+  graphLoaded(ix);
   // AFTER A WRITE, REFETCH; NEVER PATCH ONE NODE. Rollups, attention and the
   // board's columns all move when one status does, and they live on other
   // nodes. A pane that writes sets `stale`. The index is replaced IN PLACE, so
@@ -293,6 +301,7 @@ Promise.all([fetchJSON("/api/me"), fetchJSON(GRAPH_URL), VOCAB]).then(async ([me
   if (mountPanel) mountPanel(panelPane, store, ix);
   else placeholder(panelPane, "Node panel", "The panel could not load.");
 }).catch((err) => {
+  graphFailed(err);
   // fetchJSON has already navigated on an auth failure; anything else is shown.
   if (!String(err && err.message).startsWith("AUTH")) placeholder(graphPane, "Could not load the graph", String(err && err.message));
 });

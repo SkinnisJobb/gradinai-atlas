@@ -1,9 +1,8 @@
 // @ts-check
-// views/dashboard/boxes.js — the dashboard's boxes, in the order they are drawn
-// (TASK-1447). My tasks (TASK-1450) is the first.
+// views/dashboard/boxes.js — the dashboard's boxes, in the order they are drawn.
+// What waits on the person comes first.
 //
-// TO ADD A BOX (TASK-1450 Mina tasks, TASK-1451 Mina beslut, TASK-1452 Flöde
-// och agenter, and Väntar på beslut):
+// TO ADD A BOX:
 // 1. Write `views/dashboard/<id>.js` that does
 //      `export default defineBox({ id, title, load, count?, drawn?, render })`
 //    with `defineBox` from `../../core/dashboard.js` (the contract is there).
@@ -12,7 +11,10 @@
 // Keep its pure logic (what `load` returns turned into rows, `count`, `drawn`)
 // testable with `node --test`, in a `*.test.js` beside it.
 
+import myDecisions from "./my-decisions.js";
 import myTasks from "./my-tasks.js";
+import waitingOnDecision from "./waiting-on-decision.js";
+import flow from "./flow.js";
 
 /** @type {import("../../core/dashboard.js").Box[]} */
-export const BOXES = [myTasks];
+export const BOXES = [myDecisions, myTasks, waitingOnDecision, flow];

@@ -203,6 +203,7 @@ attributed to it.
 - Find: `atlas_node_search`, `atlas_search`, `atlas_outline`, `atlas_tree`.
 - Read: `atlas_get`, `atlas_structure`, `atlas_intents`, `atlas_doc_read`.
 - Write: `atlas_file_work`, `atlas_update_work`, `atlas_node_write`, `atlas_doc_write`.
+- Ask a person: `atlas_request_decision`, then `atlas_list_decisions` and `atlas_get` for the answer.
 
 Read the smallest thing that answers the question first. A full document read is the last step,
 not the first.

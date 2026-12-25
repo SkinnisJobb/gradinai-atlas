@@ -29,6 +29,16 @@ const PRIORITY_ORDER = Object.freeze(["critical", "high", "medium", "low"]);
 export const SELECT_EVENT = "atlas:select";
 
 /**
+ * Make `button` select node `id` in the board. The other boxes' rows use it too.
+ * @param {HTMLElement} button @param {string} id
+ */
+export function selectOnClick(button, id) {
+  /** @type {HTMLButtonElement} */ (button).type = "button";
+  button.addEventListener("click", () => window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: id })));
+  return button;
+}
+
+/**
  * A workitem's priority for this box: its field, or critical for a `CRITICAL:` name.
  * @param {{priority?: string|null, name?: string}} item
  * @returns {string|null}
@@ -81,13 +91,11 @@ export default defineBox({
     list.style.setProperty("--mt-visible", String(VISIBLE_ROWS));
     for (const r of m.rows) {
       const li = el("li");
-      const row = /** @type {HTMLButtonElement} */ (el("button", "mt-row"));
-      row.type = "button";
+      const row = selectOnClick(el("button", "mt-row"), r.id);
       row.title = `${r.id}: ${r.name}`;
       row.append(el("span", "mt-id", r.id), el("span", "mt-name", r.name));
       const prio = priorityTag(r.priority); if (prio) row.append(prio);
       row.append(statusPill(r.status));
-      row.addEventListener("click", () => window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: r.id })));
       li.append(row);
       list.append(li);
     }

@@ -336,7 +336,7 @@ Add a comment to a workitem (id, body; markdown), or edit one of your own (comme
 
 ### `atlas_request_decision`
 
-Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary and impact as prose. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not file again.
+Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary, impact. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not file again. More: tools guide.
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|
@@ -353,7 +353,7 @@ Put a question to a person: files a `decision` under the item it concerns (paren
 
 ### `atlas_list_decisions`
 
-The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age. status=pending|done|cancelled; within= a node, for everything below it. `truncated` says when the list was cut. The answer is the `result` in atlas_get.
+The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age. status=pending|done|cancelled; within= a node, for everything below it. `truncated` says when the list was cut. The answer is the `result` in atlas_get. More: tools guide.
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|

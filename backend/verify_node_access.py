@@ -939,6 +939,9 @@ PARAM_COVERAGE: dict[tuple[str, str, str], tuple[bool, str]] = {
         True, "expands the response with `contains` ANCESTOR rows — node data that is not "
               "the listed row, resolved through the same visible_ids so an ancestor the "
               "caller cannot see never lands as a header"),
+    ("GET", "/api/workitems", "include_status_since"): (
+        False, "adds a time to each row already listed, read from that row's own status events; "
+               "it selects nothing and names no other node"),
     # STORY-oss-14. Both select rows by a node column and compose onto the same
     # clause list as _visible_node_ids, like `owner` and `assignee` above.
     ("GET", "/api/workitems", "priority"): (True, "matches node.priority (`none` is IS NULL); "

@@ -4,7 +4,8 @@
 // The rules are the legacy board's (frontend/api.js), because the API behind
 // both is the same:
 // - A 401 or 403 on a READ means the session is gone, so go to the login page
-//   and come back here afterwards.
+//   and come back here afterwards. A caller whose route refuses with a 403 as an
+//   ordinary answer says so (`on403: "throw"`) and gets the error instead.
 // - A body naming `password_change_required` goes to the change form instead.
 // - Only one navigation wins, however many reads fail at once.
 // - The destination is always a local path, never a host the body names.
@@ -22,13 +23,16 @@ export function safeLocalPath(value, fallback) {
     ? value : fallback;
 }
 
+/** @param {any} body */
+const mustChangePassword = (body) => !!body && (body.error === "password_change_required" || !!body.change_password);
+
 /**
  * Where a failed read sends the browser. Pure, so it can be tested.
  * @param {any} body  the parsed error body, or null
  * @param {string} here  pathname + search of the current page
  */
 export function authDestination(body, here) {
-  if (body && (body.error === "password_change_required" || body.change_password)) {
+  if (mustChangePassword(body)) {
     return safeLocalPath(body.change_password, "/auth/password/change");
   }
   return "/auth/login?next=" + encodeURIComponent(here);
@@ -36,12 +40,17 @@ export function authDestination(body, here) {
 
 /**
  * @param {string} url
+ * @param {{on403?: "throw"}} [opts]  `throw`: a 403 rejects with its `status` and the API's own
+ *   words, unless it asks for a new password
  * @returns {Promise<any>}
  */
-export async function fetchJSON(url) {
+export async function fetchJSON(url, opts = {}) {
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   if (r.status === 401 || r.status === 403) {
     const body = await r.json().catch(() => null);
+    if (r.status === 403 && opts.on403 === "throw" && !mustChangePassword(body)) {
+      throw Object.assign(new Error((body && body.detail) || "HTTP 403"), { status: 403 });
+    }
     if (!navigated) {
       navigated = true;
       // replace(), not assign(): Back should not return to a board that failed to load.

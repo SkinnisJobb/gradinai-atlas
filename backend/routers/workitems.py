@@ -2406,7 +2406,8 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
                     priority: str | None = None, label: str | None = None,
                     include_prose: int = 0, include_ancestors: int = 0, page: int = 1,
                     page_size: int = WORKITEM_LIST_DEFAULT_PAGE_SIZE,
-                    within: str | None = None, sort: str | None = None) -> JSONResponse:
+                    within: str | None = None, sort: str | None = None,
+                    include_status_since: int = 0) -> JSONResponse:
     """List/filter/search workitems WITHOUT downloading the whole graph.
 
     Query params (every one composes onto the next — see the module note
@@ -2438,6 +2439,11 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
                        listing omits the body-projection fallback and the raw
                        `body` field by default; authored abstract/detail are
                        included either way (they're small).
+      include_status_since — 0/1, default 0. Adds `status_since` to each item:
+                       when it moved to the status it has now, from the
+                       `node.status` events, or null when none is on record.
+                       For a pending decision that is when it was asked, or
+                       asked again.
       page/page_size — 1-based; `page_size` is clamped to
                        `WORKITEM_LIST_MAX_PAGE_SIZE`.
       within         — a node id; only items anywhere below it (`_ids_within`),
@@ -2580,6 +2586,25 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
             for item in items:
                 at = created.get(item["id"])
                 item["created_at"] = at.isoformat() if at is not None else None
+
+        if include_status_since:
+            from attention import _norm as norm_status
+            # One read for the page. No visibility clause of its own: a status event names
+            # one node, and these are the nodes the filter above let through.
+            Event = models_graph.GraphEvent
+            since: dict[str, object] = {}
+            for node_id, at, detail in s.execute(
+                    select(Event.node_id, Event.at, Event.detail)
+                    .where(Event.action == "node.status",
+                           Event.node_id.in_([i["id"] for i in items]))
+                    .order_by(Event.at, Event.id)).all():
+                detail = detail if isinstance(detail, dict) else {}
+                # A re-assertion of the status it had is not when it began.
+                if norm_status(detail.get("from")) != norm_status(detail.get("to")):
+                    since[node_id] = at
+            for item in items:
+                at = since.get(item["id"])
+                item["status_since"] = at.isoformat() if at is not None else None
 
         if include_ancestors:
             # The FULL `contains` chain per row, root-first — not one hop.

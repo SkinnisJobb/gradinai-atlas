@@ -13,6 +13,9 @@
 //     render: (data, el) => { ... },      // draws into `el`, its body
 //   })
 //
+// `api` is what app.js hands the pane: `fetchJSON`, `sendJSON`, and `graph()`, a promise of
+// `{ix, me}`, the graph the board has loaded and who is signed in, for a box that needs edges.
+//
 // A box whose `drawn` is false is not drawn at all (empty boxes are not drawn);
 // a box that wants an empty state leaves `drawn` out and draws one in `render`.
 // A box whose load fails is drawn with the error, never silently dropped.

@@ -133,7 +133,12 @@ it. An agent files one with `atlas_request_decision`, and anything else with `PO
 Work that waits for the answer points at the decision with `depends_on`; `blocks=` on
 `atlas_request_decision` adds that link and leaves the work's other dependencies alone. A decision counts toward
 neither its parent's completion and attention nor a world node's amount of work, and it does not
-change the colour of the work that waits for it.
+change the attention of the work that waits for it.
+
+**On the board.** A pending decision, and open work that depends on one, has a colour of its own on
+the work board and the words *Waiting on you*, or *Waiting on an answer* when the assignee is not the
+person signed in. The mark goes when the decision is done or cancelled. It is drawn only from what
+the viewer may read, so to anyone but the assignee the work looks as it always did.
 
 **Who reads it.** Its assignee and the agents linked to them, and nobody else: not the person who
 filed it for somebody else, and not an instance owner. For everyone else it does not exist. Its id
@@ -174,7 +179,8 @@ is an event on the decision (`node.decision.audit_read`), which its assignee see
 the purpose. Nothing lists other people's decisions, so the id has to be known. Somebody with access
 to the database itself can read everything in it.
 
-`GET /api/workitems?type=decision&status=pending&assignee=me` lists the ones waiting for you.
+`GET /api/workitems?type=decision&status=pending&assignee=me` lists the ones waiting for you, and so
+does the first box of the board's dashboard. With `include_status_since=1` each says when it was asked.
 For an agent, `atlas_list_decisions` lists its person's: pending first, oldest first, and with
 `within=` only those below one node. The answer is the decision's `result`.
 
@@ -292,6 +298,13 @@ never returned, never counted and never used as a path to reach another node.
   panel** that shows one node's text, documents, intents, acceptance criteria and links. The
   colours, rings and badges are the attention signals described above. The previous board stays
   available, frozen, at `/board/legacy`.
+- **The dashboard** is a pane beside the graph, folded until you open it. *Waiting on you* lists the
+  decisions you must answer, the longest wait first, and says so when there is none. *My tasks* is
+  your open work. *Waiting on a decision* pairs your open work with the pending decision it depends
+  on, and is drawn only when there is some. *Flow and agents* shows the tasks you finished in the
+  last 7 days against the 7 before, the decisions you answered with their median wait, and what each
+  agent linked to you wrote. A decision that was reopened counts as unanswered until it is answered
+  again, and its wait then runs from the reopening.
 - **Deleting from the board.** The node panel's *Delete…* link opens a confirmation that names the
   node and how many links go with it. A node that still contains others (a world node with
   children, an epic with stories) is refused, with its children listed, until they are moved or
