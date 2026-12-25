@@ -109,7 +109,8 @@ ROUTES: dict[tuple[str, str], dict] = {
     ("GET", "/api/node/{node_id}/structure"): {"by_id": ["/api/node/{ID}/structure"], "other": [
         "/api/node/STORY-A/structure", "/api/node/{TASK}/structure", "/api/node/EPIC-A/structure"]},
     ("GET", "/api/node/{node_id}/doc"): {"by_id": ["/api/node/{ID}/doc?path=docs/nodes/q/q.md"]},
-    ("GET", "/api/workitems"): {"other": [
+    ("GET", "/api/workitems"): {"by_id": ["/api/workitems?within={ID}"], "other": [
+        "/api/workitems?within=proj-a&sort=created&include_ancestors=1", "/api/workitems?within=STORY-A",
         "/api/workitems?page_size=200&include_prose=1&include_ancestors=1", "/api/workitems?type=decision",
         "/api/workitems?type=decision&status=pending", "/api/workitems?type=decision&assignee=u-a",
         "/api/workitems?parent=STORY-A", "/api/workitems?binding=proj-a", "/api/workitems?q=" + WORD,

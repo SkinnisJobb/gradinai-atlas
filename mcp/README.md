@@ -34,7 +34,7 @@ mcp/
     oauth_resource.py      RFC 9728 metadata and the 401 challenge, when OAuth is on
     envelope.py            the uniform {"ok": ...} tool envelope
     descriptions.py        every tool's short description (size-budgeted)
-    tools_*.py             the tool surface: read, graph writes, work items, comments, setup
+    tools_*.py             the tool surface: read, graph writes, work items, comments, decisions, setup
     settings.py            the settings and their defaults
   verify_*.py              self-contained checks; most stub atlas-api, the *_api ones need a real one (CI)
 ```
@@ -155,6 +155,9 @@ ATLAS_BASE_URL=https://atlas.example.com python -m uvicorn app.main:app --host 1
 - `atlas_tree` deliberately asks for less than `GET /api/graph`: it requires `focus`, turns the
   `prose`, `work` and `meta` tiers off, and asks the API to refuse rather than cut off. The limits
   are enforced in `backend/`; this service only chooses what to send (`verify_atlas_tree.py`).
+- No tool answers a decision: atlas-api refuses it from every token, so a tool could only fail.
+  `atlas_request_decision` writes everything at create and links waiting work with one new edge per
+  item, because PATCH replaces `attributes` and `depends_on` whole (`verify_decision_tools.py`).
 - No tool sets a work item's assignee: `atlas_update_work` exposes `status`, `result`, `body`,
   `acceptance`, `depends_on` and `binding`. Reassign through the board or the REST API. Assignment
   is not a grant: a hidden item stays hidden from its assignee.

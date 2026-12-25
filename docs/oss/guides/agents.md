@@ -296,10 +296,16 @@ at a time. `atlas_capabilities` is about 25 KB; the tool list already arrives wi
   make or move these edges.
 - **Find the parent cheaply** (`atlas_search(type="story", q=...)`, then `atlas_structure`). If
   several fit, ask the person. If none fits, say so.
-- **A question only a person can answer is a `decision`**, filed with `POST /api/workitem` under the
-  item it concerns; `atlas_file_work` does not take one. An agent sees only its own person's
-  decisions, and never answers one: that person does, on the board. See
-  [Concepts](concepts.md#decisions).
+- **A question only a person can answer is a `decision`.** File it with `atlas_request_decision`
+  under the item it concerns, with the options, what you recommend and why; `atlas_file_work` does
+  not take one. Name the work that waits in `blocks=`. If the answer lists something under
+  `not_linked`, the decision is filed all the same: link the rest, do not file it again.
+- **Look before you ask, and look for the answer:** `atlas_list_decisions(within=...)`, then
+  `atlas_get`, whose `result` is the answer. An agent sees only its own person's decisions, and no
+  tool answers one: that person does, on the board. See [Concepts](concepts.md#decisions).
+- **`cwd` is stored relative to the project**, so that a decision does not carry anybody's home
+  folder. Send it relative if you can; of a full path only the part below the project is kept, or
+  the last folder when the project cannot be told.
 - **Never invent an id.** A task's id is minted by the server; read it off the response. An epic or
   story takes a slug id (`EPIC-search-rework`) that you propose to the person. `parent`, `binding`
   and `depends_on` must be ids an Atlas tool returned in this session.

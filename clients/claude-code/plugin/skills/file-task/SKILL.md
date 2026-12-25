@@ -23,6 +23,9 @@ on the board, does not roll up and is not found by search.
 Epics and stories are different: they take a caller-chosen slug id, such as `EPIC-search-rework` or
 `STORY-import-csv`. Propose the slug to the person; the call fails (`id_required`) without one.
 
+**A question only the person can answer is not a task.** File it with `atlas_request_decision` under
+the item it concerns, and name the work that waits for the answer in `blocks=`.
+
 ## 1. Find the parent - cheaply
 
 A task hangs off a story, a story off an epic. Use the `atlas-retrieval` order:

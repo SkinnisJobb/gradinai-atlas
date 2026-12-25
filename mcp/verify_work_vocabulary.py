@@ -74,10 +74,9 @@ def main() -> None:
     stale = [k for k, v in DESCRIPTIONS.items() if re.search(r"epic,? story,? (or )?task|epic/story/task", v)]
     check("no description spells out the type list", stale == [], str(stale))
     desc = DESCRIPTIONS["atlas_file_work"]
-    check("atlas_file_work's description says decisions are not filed here and their tool is not built",
-          "Decisions are not filed here; their tool is not built yet." in desc, desc)
-    check("...and no longer points to a dedicated decision tool that does not exist",
-          "dedicated tool" not in desc, desc)
+    check("atlas_file_work's description names the tool that files a decision",
+          "A decision is filed with atlas_request_decision." in desc, desc)
+    check("...and that tool exists", "atlas_request_decision" in DESCRIPTIONS, sorted(DESCRIPTIONS))
 
     print("-- B. an unknown type is refused with the list read from the API --")
     stub = StubClient()
@@ -106,9 +105,9 @@ def main() -> None:
           str(stub.writes()[-1]))
     sent = len(stub.calls)
     out = file_work(type="decision", name="d", parent="STORY-s")
-    check("a decision is refused here, naming the route that files it, and nothing is sent",
+    check("a decision is refused here, naming the tool that files it, and nothing is sent",
           out.get("error", {}).get("type") == "decision_not_filed_here"
-          and "POST /api/workitem" in str(out) and len(stub.calls) == sent, str(out))
+          and "atlas_request_decision" in str(out) and len(stub.calls) == sent, str(out))
     out = file_work(type="chore", name="c", id="CHORE-c")
     check("type='chore', listed only by the API, passes the local check",
           out.get("ok") is True and stub.writes()[-1][2]["type"] == "chore", str(out))

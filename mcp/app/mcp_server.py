@@ -133,5 +133,6 @@ from . import tools_work; tools_work.register(mcp)          # TASK-1088/1089
 from . import tools_graph; tools_graph.register(mcp)        # TASK-1090..1093
 from . import tools_setup; tools_setup.register(mcp)        # the setup guide's interview
 from . import tools_comments; tools_comments.register(mcp)  # comments on a workitem
+from . import tools_decisions; tools_decisions.register(mcp)  # questions put to a person
 if settings.feature_enabled("save_work"):
     from . import tools_session; tools_session.register(mcp)  # signoff: atlas_save_work
