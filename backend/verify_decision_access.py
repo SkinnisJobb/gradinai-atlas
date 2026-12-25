@@ -68,6 +68,7 @@ import audit_log  # noqa: E402
 import auth  # noqa: E402
 import passwords  # noqa: E402
 import rbac  # noqa: E402
+import settings  # noqa: E402
 import setup_guide  # noqa: E402
 from retrieval import reconciler  # noqa: E402
 import route_table  # noqa: E402
@@ -298,7 +299,9 @@ def section_a() -> None:
             for m in (r.methods or ()) if m not in ("HEAD", "OPTIONS")}
     known = set(ROUTES) | set(NO_NODE)
     check("every live /api route is in ROUTES or NO_NODE", live <= known, f"unclassified: {sorted(live - known)}")
-    check("no entry names a route that is gone", known <= live, f"stale: {sorted(known - live)}")
+    # With the `github_link` feature off its routes are not mounted, so their entries are not stale.
+    off = set() if settings.feature_enabled("github_link") else {k for k in known if "/github" in k[1]}
+    check("no entry names a route that is gone", known - off <= live, f"stale: {sorted(known - off - live)}")
     check("no route is in both", not set(ROUTES) & set(NO_NODE), str(set(ROUTES) & set(NO_NODE)))
 
 
