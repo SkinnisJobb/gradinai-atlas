@@ -74,7 +74,7 @@
     <div class="now" role="group" aria-label="With Atlas">
       <h3>In Atlas</h3>
       <ul>
-        <li>One board shows every task, and which part of the system it changes.</li>
+        <li>One board shows the tasks, and which part of the system each one changes.</li>
         <li>The question waits on the board, with your name on it, until you answer.</li>
         <li>An agent asks once and gets the parts, rules and decisions that matter.</li>
         <li>The history names the agent and the person it works for.</li>
@@ -86,7 +86,7 @@
 <section class="band plan" id="plan" aria-labelledby="plan-h">
   <div class="lead">
     <h2 id="plan-h">The work is drawn on the system it changes</h2>
-    <p>Atlas keeps your systems and your work in one graph. An epic is an outcome, a story is a slice of it, and a task is something one person or agent picks up. Each is tied to the part it changes, so picking a part shows its work, its rules and nothing else.</p>
+    <p>Atlas keeps your systems and your work in one graph. An epic is an outcome, a story is a slice of it, and a task is something one person or agent picks up. Tie each one to the part it changes, and picking a part shows its work and its rules.</p>
   </div>
   <div class="scoped">
     <div class="view crop" id="map">
@@ -118,7 +118,7 @@
         <li data-at="accounts"><i class="st done">Done</i><b>Sign in with a company account</b><span>Accounts</span></li>
         <li data-at="gateway"><i class="st done">Done</i><b>Limit requests per customer</b><span>Gateway</span></li>
       </ul>
-      <p class="rule" data-at="payments checkout orders"><b>Rule from the whole shop:</b> never store a card number. Every part inherits it.</p>
+      <p class="rule"><b>Rule from the whole shop:</b> never store a card number. Every part inherits it.</p>
       <p class="small">An invented web shop. Pick a town to see its work.</p>
     </div>
   </div>
@@ -132,17 +132,17 @@
     <li><h3>It files the work</h3><p>The task, what it belongs to, the part it changes and when it counts as done, all in one step.</p><pre>atlas_file_work("task",
   "Connect a card
    provider")</pre></li>
-    <li class="stop"><h3>It meets a choice that is yours</h3><p>The question becomes a decision on the board, assigned to you. The task waits. The agent moves on.</p><p class="ask">Which card provider first?</p></li>
-    <li><h3>You answer when you can</h3><p>From the board, with the options and a recommendation in front of you. No chat needs to be open.</p><p class="ans">Start with the one we already have a contract with.</p></li>
-    <li><h3>The work is finished, and signed</h3><p>The result is saved apart from the plan. The history shows who did what, for whom.</p><p class="sig"><b>alex-claude</b> on behalf of <b>Alex</b><br>status: in progress to done</p></li>
+    <li class="stop"><h3>It meets a choice that is yours</h3><p>It files a decision for you, through the REST API for now, links the task to it and moves on.</p><p class="ask">Which card provider first?</p></li>
+    <li><h3>You answer when you can</h3><p>On the board, with any options and recommendation in front of you. No chat needs to be open.</p><p class="ans">Start with the one we already have a contract with.</p></li>
+    <li><h3>The work is done, and on record</h3><p>The result is saved apart from the plan. The history shows who did what, for whom.</p><p class="sig"><b>alex-claude</b> on behalf of <b>Alex</b><br>status: in progress to done</p></li>
   </ol>
   <p class="small">What is MCP? The Model Context Protocol, an open standard that lets an AI assistant call tools on a server. Atlas comes with its own MCP server, so any agent that speaks MCP can use it.</p>
 </section>
 
 <section class="band board" id="board" aria-labelledby="board-h">
   <div class="lead">
-    <h2 id="board-h">The board shows the next thing to do</h2>
-    <p>On the left, your systems. On the right, the work on whatever you select. Colours are worked out from the plan and never set by hand: in a chain of blocked work, the one to unblock first is red and the ones behind it are orange.</p>
+    <h2 id="board-h">The board shows the work and where it belongs</h2>
+    <p>On the left, your systems. On the right, the work on whatever you select. Open a task to see if it needs attention. Under an epic, a task that holds up others and can start now is marked red. One that holds up others but must itself wait is orange.</p>
   </div>
   <figure class="wide">
     <picture>
@@ -161,11 +161,11 @@
       <h2 id="dec-h">Questions stop getting lost</h2>
       <p>Some things are kept for people, and the server enforces it.</p>
       <h3>Decisions</h3>
-      <p>A question that work waits on, with its options and a recommendation. It always has one person who must answer. Only that person can, signed in on the board. An agent that tries is refused.</p>
-      <h3>Private by default</h3>
-      <p>Only the person asked, and their own agents, can read it. An owner can open one for an audit, but has to state why, and the person asked sees that it happened.</p>
+      <p>A question that work waits on, with options and a recommendation if there are any. It always has one person who must answer. Only that person can, signed in on the board. An agent that tries is refused.</p>
+      <h3>Private</h3>
+      <p>Only the person asked, and their own agents, can read it. An owner who knows its id can read one for an audit through the API, but has to state why, and the person asked sees it in the history.</p>
       <h3>When is it done?</h3>
-      <p>An agent can propose what must be true for a task to count as done. A person approves the change or rejects it, line by line.</p>
+      <p>An agent can say what must be true for a task to count as done when it files the task. After that it can only propose a change. A person sees the change line by line, and approves or rejects it.</p>
       <p class="small">New in v0.2.0-alpha. Agents file decisions through the REST API today. A dedicated MCP tool comes later.</p>
     </div>
     <figure>
@@ -186,7 +186,7 @@
       <h2 id="ctx-h">Agents ask once, instead of being told every time</h2>
       <p>One call answers “tell me about X” with what matters and little else, so a question costs few tokens.</p>
       <ul class="plain">
-        <li><b>Rules roll down.</b> State a rule on a system, and every part inside it is bound by it. Agents see it before they change anything.</li>
+        <li><b>Rules roll down.</b> State a rule on a system, and every part inside inherits it. Agents get it when they ask about that part.</li>
         <li><b>Documents live on the part they describe,</b> with diagrams. They read the same on the board and through MCP.</li>
         <li><b>Decision records are searchable,</b> so an agent finds out why something is the way it is.</li>
         <li><b>Search works on words from the start.</b> Search by meaning is an add-on, using an embeddings service you choose.</li>
@@ -210,14 +210,14 @@
 <section class="band access" id="access" aria-labelledby="acc-h">
   <div class="lead">
     <h2 id="acc-h">An agent sees what its person sees, and no more</h2>
-    <p>Every agent has its own key, linked to one person. The server checks each request against that person’s access and the key’s own limit. What you may not see is not marked “access denied”. It is not on the map at all.</p>
+    <p>Every agent has its own key, linked to one person. The server checks each request against that person’s access and the key’s own limit. What you may not see is not marked “access denied”. It is not on the map at all. This is how the install is set up, with project roles on.</p>
   </div>
   <div class="three">
     <figure>
       <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="Alex’s map: all eight towns of the web shop." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true"><g class="road"><path d="M800 440C880 470 960 400 1095 412"/><path d="M1095 412C1180 430 1190 560 1285 632"/><path d="M1095 412C1010 380 990 300 905 195"/><path d="M905 195C960 150 1010 190 1075 165"/><path d="M1075 165C1200 110 1350 130 1480 235"/><path d="M1285 632C1350 680 1420 690 1470 655"/><path d="M1480 235C1560 380 1520 540 1470 655"/><path d="M800 440C780 540 800 610 880 655"/><path d="M880 655C1000 740 1180 740 1285 632"/></g></svg>
         <span class="town at-gateway"></span><span class="town at-checkout"><b>Checkout</b></span><span class="town at-payments"><b>Payments</b></span><span class="town at-search"><b>Search</b></span><span class="town at-catalogue"></span><span class="town at-accounts"><b>Accounts</b></span><span class="town at-shipping"></span><span class="town at-orders"><b>Orders</b></span></div></div>
-      <figcaption><b>Alex</b> is an editor on the whole shop.</figcaption>
+      <figcaption><b>Alex</b> is an editor on every project in the shop.</figcaption>
     </figure>
     <figure>
       <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="The map Alex’s agent sees: the same eight towns." width="1600" height="900" loading="lazy">
@@ -229,32 +229,32 @@
       <div class="view crop"><div class="sheet"><img src="/site/img/map/terrain.svg" alt="Sam’s map: only Search and Catalogue." width="1600" height="900" loading="lazy">
         <svg class="roads" viewBox="0 0 1600 900" aria-hidden="true"><g class="road"><path d="M905 195C960 150 1010 190 1075 165"/></g></svg>
         <span class="town at-search"><b>Search</b></span><span class="town at-catalogue"><b>Catalogue</b></span></div></div>
-      <figcaption><b>Sam</b> was given Search and Catalogue. For Sam, that is the whole shop.</figcaption>
+      <figcaption><b>Sam</b> has a role on two projects, Search and Catalogue. For Sam, nothing else exists.</figcaption>
     </figure>
   </div>
   <ul class="facts">
-    <li><b>Keys expire and can be revoked</b> at once. They are stored only as fingerprints.</li>
+    <li><b>Keys expire by default</b> and can be revoked at once. They are stored only as fingerprints.</li>
     <li><b>Company sign-in</b> through Entra ID, Keycloak or another OpenID Connect provider, with groups mapped to roles.</li>
-    <li><b>Every change is signed</b> with the account that made it. Sign-ins and access changes are logged too.</li>
-    <li><b>Deleting through MCP is off</b> until an operator turns it on.</li>
+    <li><b>Every change is recorded</b> with the account that made it. Sign-ins and access changes are logged too.</li>
+    <li><b>Deleting takes an admin key.</b> The MCP tool that deletes nodes is also off until an operator turns it on.</li>
   </ul>
 </section>
 
 <section class="band yours" id="security" aria-labelledby="sec-h">
   <h2 id="sec-h">It runs on your server and calls nobody</h2>
   <div class="cols">
-    <p><b>No phoning home.</b> The base install opens no connection out of its own networks, and the install test fails if anything tries. No analytics.</p>
-    <p><b>Closed unless opened.</b> Every route sits behind one check that says no by default. There is no default account and no switch that turns the check off.</p>
-    <p><b>A supply chain you can check.</b> Images are pinned, each has a list of its components, and a build fails on a serious flaw that has a fix.</p>
+    <p><b>No phoning home.</b> Once built, the base install opens no connection out of its own networks, and the install test fails if a running service tries. No analytics.</p>
+    <p><b>Closed unless opened.</b> Every route sits behind one check that says no by default. There is no default account, and no switch that opens it to browsers or to writes.</p>
+    <p><b>A supply chain you can check.</b> Base images are pinned and scanned. A serious flaw that has a fix stops the build, unless an exception with an end date is written down.</p>
     <p><b>Honest limits.</b> Atlas cannot protect you from someone with root on the machine, and an agent can do whatever its access allows. Keep keys narrow and short-lived.</p>
   </div>
   <details>
     <summary>Everything in the box</summary>
     <div class="box">
-      <div><h3>Planning</h3><ul><li>Epics, stories and tasks with acceptance criteria, results, priorities, labels and dependencies</li><li>Decisions that one person must answer</li><li>Three work views: Epics, Board and Backlog</li><li>A dashboard with your own open tasks</li><li>Comments and history on every item</li><li>Panes in separate windows, kept in step</li></ul></div>
-      <div><h3>For agents</h3><ul><li>An MCP server to read, search, file and update work, and write documents and rules</li><li>A ready-made pack for Claude Code</li><li>Sign-off at the end of a session: everything the agent wrote, in one list</li><li>A setup guide that interviews you and records the answers as proposed decisions</li></ul></div>
-      <div><h3>Access and audit</h3><ul><li>Local accounts, checked against known leaked passwords</li><li>Single sign-on, group sync and an emergency password account <em>opt-in</em></li><li>Project roles: viewer, editor, maintainer, owner</li><li>A log of which agent read what, without the content</li><li>Audit export for your security tools</li></ul></div>
-      <div><h3>Operations</h3><ul><li>HTTPS on one published port</li><li>Backups that are restored and checked before they count. Scheduling is <em>opt-in</em></li><li>Restore, rollback and upgrade commands</li><li>Search by meaning <em>opt-in</em></li><li>An MCP gateway with a list of allowed tools <em>opt-in</em></li><li>A settings page that shows every value and where it comes from</li></ul></div>
+      <div><h3>Planning</h3><ul><li>Epics, stories and tasks with acceptance criteria, results, priorities, labels and dependencies</li><li>Decisions that one person must answer</li><li>Three work views: Epics, Board and Backlog</li><li>A dashboard with your own open tasks</li><li>Comments and history on every piece of work</li><li>Panes in separate windows, kept in step</li></ul></div>
+      <div><h3>For agents</h3><ul><li>An MCP server to read, search, file and update work, and write documents and rules</li><li>A ready-made pack for Claude Code</li><li>Sign-off at the end of a session: what the agent’s key wrote, in one list <em>opt-in</em></li><li>A setup guide that interviews you and records the answers as proposed decisions</li></ul></div>
+      <div><h3>Access and audit</h3><ul><li>Local accounts, checked against a built-in list of common leaked passwords</li><li>Single sign-on, group sync and an emergency password account <em>opt-in</em></li><li>Project roles: viewer, editor, maintainer, owner</li><li>A log of which agent read what, without the content</li><li>Audit export for your security tools</li></ul></div>
+      <div><h3>Operations</h3><ul><li>HTTPS on one published port</li><li>Backups that are restored and checked before they count. Scheduling is <em>opt-in</em></li><li>Restore, rollback and upgrade commands</li><li>Search by meaning <em>opt-in</em></li><li>An MCP gateway with a list of allowed tools <em>opt-in</em></li><li>A settings view for owners: the API’s values and where each comes from, never a secret</li></ul></div>
     </div>
   </details>
 </section>
@@ -264,10 +264,11 @@
     <div>
       <h2 id="ins-h">Install it on one Linux machine</h2>
       <p>You need Docker with Compose, 2 vCPU, 4 GiB of memory, 20 GiB of disk, a DNS name and port 443.</p>
-      <pre class="term" tabindex="0" aria-label="Install commands"><span># get it, and put your DNS name in .env</span>
+      <pre class="term" tabindex="0" aria-label="Install commands"><span># get it, with your own DNS name in .env</span>
 git clone https://github.com/SkinnisJobb/gradinai-atlas atlas
 cd atlas/deploy/oss
 cp .env.example .env
+sed -i 's/atlas\.example\.com/atlas.yourcompany.example/g' .env
 
 <span># make the secrets and certificates</span>
 bash ../../scripts/init-secrets.sh
@@ -278,7 +279,7 @@ docker compose up -d --build --wait
 <span># create yourself, with a temporary password</span>
 docker compose exec -T atlas-api atlas-admin \
   user add you --role owner</pre>
-      <p>Then sign in, choose a password and connect your agent. The guide covers each step, and certificates of your own.</p>
+      <p>The last command prints the password once, so run it in a terminal that is not logged. Then sign in, choose your own and connect your agent.</p>
       <p class="go"><a class="button" href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/docs/oss/INSTALL.md">Read the install guide</a> <a class="second" href="/docs/">Open the handbook</a></p>
     </div>
     <figure>
@@ -318,8 +319,8 @@ docker compose exec -T atlas-api atlas-admin \
   <div class="qs">
     <details><summary><h3>Does Atlas run my agents?</h3></summary><p>No. They run where they run today, in Claude Code or any other MCP client. Atlas is the plan they work from and the gate on what they may touch.</p></details>
     <details><summary><h3>Which AI agents work with it?</h3></summary><p>Any agent that speaks MCP and can send a bearer token. There is a ready-made pack for Claude Code, and scripts can use the REST API.</p></details>
-    <details><summary><h3>Does our data leave our network?</h3></summary><p>Not with the base install. Search by meaning and single sign-on contact only the services you set up for them, and automatic certificates contact the certificate issuer. What your agent sends to its own model provider is up to the agent, not Atlas.</p></details>
-    <details><summary><h3>Can an agent assign work or approve its own?</h3></summary><p>Its MCP tools cannot assign work to people, and it cannot approve its own acceptance criteria or answer a decision. Those need a signed-in person.</p></details>
+    <details><summary><h3>Does our data leave our network?</h3></summary><p>Not with the base install once it is built. Search by meaning and single sign-on contact only the services you set up for them, and automatic certificates contact the certificate issuer. What your agent sends to its own model provider is up to the agent, not Atlas.</p></details>
+    <details><summary><h3>Can an agent assign work or approve its own?</h3></summary><p>Its MCP tools cannot assign work, though the REST API can. It writes the first acceptance criteria when it files a task. After that a signed-in person approves changes, unless the operator allows an agent to quote an approval. It can never answer a decision.</p></details>
     <details><summary><h3>How do we back it up and upgrade it?</h3></summary><p>The backup command restores each dump into a scratch database and checks it before it counts. An upgrade is a new release and a schema step that only adds what is missing.</p></details>
     <details><summary><h3>Can we change it?</h3></summary><p>Yes. It is Apache-2.0, so you may run, change and redistribute it under that licence. <a href="https://github.com/SkinnisJobb/gradinai-atlas/blob/master/CONTRIBUTING.md">Contributions are welcome.</a></p></details>
   </div>
