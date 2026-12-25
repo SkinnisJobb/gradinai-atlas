@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, delete, false, or_, select
+from sqlalchemy import and_, delete, false, func, or_, select
 from sqlalchemy.orm import Session
 
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
@@ -2377,6 +2377,27 @@ def _search_node_ids(s: Session, q: str) -> set[str]:
     return set(_search_hits(s, q))
 
 
+def _ids_within(s: Session, root: str, visible_ids: set[str] | None) -> set[str]:
+    """What sits below `root`: everything reached from it through `contains`, and every
+    workitem whose EFFECTIVE binding is `root` or one of those (work follows what it works on,
+    as visibility and `rbac.project_map` have it). `root` itself is not below itself. The walk
+    never passes through a node the caller cannot see."""
+    from attention import effective_bindings
+
+    children: dict[str, list[str]] = {}
+    for src, dst in s.execute(select(GraphEdge.src, GraphEdge.dst)
+                              .where(GraphEdge.edge_type == "contains")).all():
+        if visible_ids is None or (src in visible_ids and dst in visible_ids):
+            children.setdefault(src, []).append(dst)
+    seen, todo = {root}, [root]
+    while todo:
+        for kid in children.get(todo.pop(), ()):
+            if kid not in seen:
+                seen.add(kid)
+                todo.append(kid)
+    return (seen | {w for w, target in effective_bindings(s).items() if target in seen}) - {root}
+
+
 @router.get("/api/workitems")
 def list_workitems(request: Request, type: str | None = None, status: str | None = None,
                     parent: str | None = None, binding: str | None = None,
@@ -2384,7 +2405,8 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
                     q: str | None = None,
                     priority: str | None = None, label: str | None = None,
                     include_prose: int = 0, include_ancestors: int = 0, page: int = 1,
-                    page_size: int = WORKITEM_LIST_DEFAULT_PAGE_SIZE) -> JSONResponse:
+                    page_size: int = WORKITEM_LIST_DEFAULT_PAGE_SIZE,
+                    within: str | None = None, sort: str | None = None) -> JSONResponse:
     """List/filter/search workitems WITHOUT downloading the whole graph.
 
     Query params (every one composes onto the next — see the module note
@@ -2418,6 +2440,15 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
                        included either way (they're small).
       page/page_size — 1-based; `page_size` is clamped to
                        `WORKITEM_LIST_MAX_PAGE_SIZE`.
+      within         — a node id; only items anywhere below it (`_ids_within`),
+                       where `parent` and `binding` look one level down. A node
+                       that does not exist, or that the caller cannot see, is a
+                       404.
+      sort           — `created`: oldest first, and each row carries
+                       `created_at` (null, and last, when no `node.create` event
+                       says when). Omitted = by type and id.
+
+    `filters` names `within` and `sort` only when they were sent.
 
     NodeVisibility is applied INSIDE the SQL query (`_visible_node_ids`), and
     `total` is computed AFTER every filter including it — a caller can never
@@ -2427,6 +2458,12 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
     """
     page = max(1, page)
     page_size = max(1, min(page_size, WORKITEM_LIST_MAX_PAGE_SIZE))
+
+    if sort is not None and sort != "created":
+        return JSONResponse(
+            {"error": "invalid_sort", "field": "sort",
+             "detail": f"unknown sort {sort!r}; the one there is, is `created`."},
+            status_code=400)
 
     # STORY-oss-14. Parsed before the session: a typo'd priority must say so
     # rather than read as "nothing has that priority".
@@ -2490,6 +2527,10 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
         visible_ids = _visible_node_ids(s)
         if visible_ids is not None:
             clauses.append(GraphNode.id.in_(visible_ids))
+        if within:
+            if s.get(GraphNode, within) is None or (visible_ids is not None and within not in visible_ids):
+                return JSONResponse({"error": f"unknown node {within!r}"}, status_code=404)
+            clauses.append(GraphNode.id.in_(_ids_within(s, within, visible_ids)))
         if q:
             clauses.append(GraphNode.id.in_(_search_node_ids(s, q)))
 
@@ -2514,6 +2555,19 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
             candidates = [n for n in candidates if status_bucket(smap.get(n.id)) in wanted_buckets]
 
         candidates.sort(key=lambda n: (n.type, n.id))
+        created: dict = {}
+        if sort == "created":
+            # A node has no creation column; its `node.create` event has the time. The latest
+            # one, for an id that was deleted and used again.
+            Event = models_graph.GraphEvent
+            created = dict(s.execute(
+                select(Event.entity_id, func.max(Event.at))
+                .where(Event.action == "node.create", Event.entity_type == "node",
+                       Event.entity_id.in_([n.id for n in candidates]))
+                .group_by(Event.entity_id)).all())
+            # Stable, so rows without a date keep the order above, after the dated ones.
+            candidates.sort(key=lambda n: (n.id not in created,
+                                           created[n.id].timestamp() if n.id in created else 0))
         total = len(candidates)
         start = (page - 1) * page_size
         page_items = candidates[start:start + page_size]
@@ -2522,6 +2576,10 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
         items = [_graph_node_json(n, None, None, include_prose=bool(include_prose),
                                   assignees=assignees)
                  for n in page_items]
+        if sort == "created":
+            for item in items:
+                at = created.get(item["id"])
+                item["created_at"] = at.isoformat() if at is not None else None
 
         if include_ancestors:
             # The FULL `contains` chain per row, root-first — not one hop.
@@ -2592,7 +2650,9 @@ def list_workitems(request: Request, type: str | None = None, status: str | None
             "total": total, "count": len(items), "page": page, "page_size": page_size,
             "filters": {"type": type, "status": status, "parent": parent,
                         "binding": binding, "owner": owner, "assignee": assignee,
-                        "q": q, "priority": priority, "label": label},
+                        "q": q, "priority": priority, "label": label,
+                        **({"within": within} if within else {}),
+                        **({"sort": sort} if sort else {})},
             "max_page_size": WORKITEM_LIST_MAX_PAGE_SIZE,
             "items": items,
         })

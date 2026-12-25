@@ -946,6 +946,10 @@ PARAM_COVERAGE: dict[tuple[str, str, str], tuple[bool, str]] = {
                                                    "_visible_node_ids"),
     ("GET", "/api/workitems", "label"): (True, "matches node.labels (array overlap); composed "
                                                 "onto the same clause list as _visible_node_ids"),
+    ("GET", "/api/workitems", "within"): (True, "names a node id; hidden and unknown are the same "
+                                               "404, and the walk below it stays inside the visible set"),
+    ("GET", "/api/workitems", "sort"): (False, "orders the filtered rows and dates them by their own "
+                                              "create event; never changes which"),
     ("GET", "/api/workitems", "include_prose"): (False, "which fields are emitted"),
     ("GET", "/api/workitems", "page"): (False, "paging over an already-filtered set; `total` "
                                                 "is counted AFTER the filter"),

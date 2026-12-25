@@ -1403,8 +1403,10 @@ Not in the OpenAPI schema (`include_in_schema=False`).
 | `parent` | query | string or null | no |  |  |
 | `priority` | query | string or null | no |  |  |
 | `q` | query | string or null | no |  |  |
+| `sort` | query | string or null | no |  |  |
 | `status` | query | string or null | no |  |  |
 | `type` | query | string or null | no |  |  |
+| `within` | query | string or null | no |  |  |
 
 **Responses:**
 

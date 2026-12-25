@@ -15,12 +15,13 @@ Every tool returns the same envelope: `{"ok": true, "result": ...}` on success, 
 
 In the tables, *omitted* means the parameter has no default in the schema: leaving it out is not the same as passing `null` (for example, `null` clears a field, leaving it out leaves the field alone).
 
-27 tools.
+29 tools.
 
 - [Read](#read): `atlas_health`, `atlas_outline`, `atlas_context`, `atlas_node_search`, `atlas_search`, `atlas_structure`, `atlas_get`, `atlas_tree`, `atlas_path`, `atlas_intents`, `atlas_doc_read`, `atlas_adr_search`, `atlas_adr_get`, `atlas_capabilities`
 - [Work](#work): `atlas_file_work`, `atlas_update_work`
 - [Graph writes](#graph-writes): `atlas_node_write`, `atlas_edge_write`, `atlas_edge_delete`, `atlas_doc_write`, `atlas_intent_write`, `atlas_intent_delete`, `atlas_delete`
 - [Comments](#comments): `atlas_comments`, `atlas_comment_write`
+- [Decisions](#decisions): `atlas_request_decision`, `atlas_list_decisions`
 - [The first-run setup guide](#the-first-run-setup-guide): `atlas_setup_guide`
 - [Session](#session): `atlas_save_work`
 
@@ -183,7 +184,7 @@ No parameters.
 
 ### `atlas_file_work`
 
-Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug id. `body` is the spec, never a result. Suggest a binding, do not guess one. Decisions are not filed here; their tool is not built yet. More: tools guide.
+Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug id. `body` is the spec, never a result. Suggest a binding, do not guess one. A decision is filed with atlas_request_decision. More: tools guide.
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|
@@ -330,6 +331,35 @@ Add a comment to a workitem (id, body; markdown), or edit one of your own (comme
 | `body` | string | yes |  |
 | `id` | string \| null | no | `null` |
 | `comment_id` | integer \| null | no | `null` |
+
+## Decisions
+
+### `atlas_request_decision`
+
+Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary and impact as prose. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not file again.
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `question` | string | yes |  |
+| `options` | array of object | yes |  |
+| `recommendation` | object | yes |  |
+| `summary` | string | yes |  |
+| `impact` | string | yes |  |
+| `parent` | string | yes |  |
+| `proposed_node` | object \| null | no | `null` |
+| `session_id` | string \| null | no | `null` |
+| `cwd` | string \| null | no | `null` |
+| `blocks` | array of string \| null | no | `null` |
+
+### `atlas_list_decisions`
+
+The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age. status=pending|done|cancelled; within= a node, for everything below it. `truncated` says when the list was cut. The answer is the `result` in atlas_get.
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `status` | string \| null | no | `null` |
+| `within` | string \| null | no | `null` |
+| `limit` | integer \| null | no | `null` |
 
 ## The first-run setup guide
 

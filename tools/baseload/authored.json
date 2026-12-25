@@ -111,6 +111,7 @@
       "Work": {"slug": "work", "name": "Work tools", "summary": "File a workitem and update one."},
       "Graph writes": {"slug": "graph-write", "name": "Graph-write tools", "summary": "Write nodes, edges, documents and intents, and the permanent delete."},
       "Comments": {"slug": "comments", "name": "Comment tools", "summary": "Read and write comments on a workitem."},
+      "Decisions": {"slug": "decisions", "name": "Decision tools", "summary": "Put a question to a person, and list the ones that wait or are answered."},
       "The first-run setup guide": {"slug": "setup", "name": "Setup-guide tool", "summary": "The first-run setup guide's interview."},
       "Session": {"slug": "session", "name": "Session tool", "summary": "Sign-off: an agent's own writes in a session and the procedure for recording them."}
     },

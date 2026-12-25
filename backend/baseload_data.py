@@ -1571,7 +1571,7 @@ NODES = [
                 "content": (
                     "# `atlas_file_work`\n"
                     "\n"
-                    "Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug id. `body` is the spec, never a result. Suggest a binding, do not guess one. Decisions are not filed here; their tool is not built yet. More: tools guide.\n"
+                    "Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug id. `body` is the spec, never a result. Suggest a binding, do not guess one. A decision is filed with atlas_request_decision. More: tools guide.\n"
                     "\n"
                     "| Parameter | Type | Required | Default |\n"
                     "|---|---|---|---|\n"
@@ -2075,6 +2075,121 @@ NODES = [
                     "\n"
                     "- PATCH `/api/comment/{comment_id}` (`atlas-system-api-comments`)\n"
                     "- POST `/api/workitem/{workitem_id}/comments` (`atlas-system-api-comments`)\n"
+                ),
+            },
+        ],
+    },
+    {
+        "id": "atlas-system-mcp-decisions",
+        "type": "component",
+        "parent": "atlas-system-mcp",
+        "name": "Decision tools",
+        "summary": "Put a question to a person, and list the ones that wait or are answered.",
+        "attributes": {
+            "baseload": {
+                "source": "generated",
+                "from": "mcp/app/descriptions.py",
+                "group": "Decisions",
+                "tools": [
+                    "atlas_request_decision",
+                    "atlas_list_decisions",
+                ],
+            },
+        },
+        "docs": [
+            {
+                "file": "tools.md",
+                "title": "Tools",
+                "kind": "api",
+                "content": (
+                    "# Decision tools\n"
+                    "\n"
+                    "Generated from the tools atlas-mcp registers (`mcp/app/descriptions.py`). The full reference is the MCP tools page (MCP-TOOLS.md).\n"
+                    "\n"
+                    "| Tool | What it is for |\n"
+                    "|---|---|\n"
+                    "| `atlas_request_decision` | Put a question to a person: files a `decision` under the item it concerns (parent). |\n"
+                    "| `atlas_list_decisions` | The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age. |\n"
+                ),
+            },
+        ],
+    },
+    {
+        "id": "atlas-system-tool-request-decision",
+        "type": "component",
+        "parent": "atlas-system-mcp-decisions",
+        "name": "atlas_request_decision",
+        "summary": "Put a question to a person: files a `decision` under the item it concerns (parent).",
+        "attributes": {
+            "baseload": {
+                "source": "generated",
+                "from": "mcp/app/descriptions.py",
+                "tool": "atlas_request_decision",
+            },
+        },
+        "docs": [
+            {
+                "file": "reference.md",
+                "title": "Reference",
+                "kind": "api",
+                "content": (
+                    "# `atlas_request_decision`\n"
+                    "\n"
+                    "Put a question to a person: files a `decision` under the item it concerns (parent). options [{id,label,detail?}]; recommendation {option,reason}; summary and impact as prose. blocks= items that wait for the answer; each gains a dependency and keeps its others. It goes to the person your account is linked to, who answers on the board; no tool can. If not_linked is not empty, do not file again.\n"
+                    "\n"
+                    "| Parameter | Type | Required | Default |\n"
+                    "|---|---|---|---|\n"
+                    "| `blocks` | array of string \\| null | no | `null` |\n"
+                    "| `cwd` | string \\| null | no | `null` |\n"
+                    "| `impact` | string | yes |  |\n"
+                    "| `options` | array of object | yes |  |\n"
+                    "| `parent` | string | yes |  |\n"
+                    "| `proposed_node` | object \\| null | no | `null` |\n"
+                    "| `question` | string | yes |  |\n"
+                    "| `recommendation` | object | yes |  |\n"
+                    "| `session_id` | string \\| null | no | `null` |\n"
+                    "| `summary` | string | yes |  |\n"
+                    "\n"
+                    "## Routes it calls\n"
+                    "\n"
+                    "- POST `/api/edge` (`atlas-system-api-edges`)\n"
+                    "- POST `/api/workitem` (`atlas-system-api-workitems`)\n"
+                ),
+            },
+        ],
+    },
+    {
+        "id": "atlas-system-tool-list-decisions",
+        "type": "component",
+        "parent": "atlas-system-mcp-decisions",
+        "name": "atlas_list_decisions",
+        "summary": "The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age.",
+        "attributes": {
+            "baseload": {
+                "source": "generated",
+                "from": "mcp/app/descriptions.py",
+                "tool": "atlas_list_decisions",
+            },
+        },
+        "docs": [
+            {
+                "file": "reference.md",
+                "title": "Reference",
+                "kind": "api",
+                "content": (
+                    "# `atlas_list_decisions`\n"
+                    "\n"
+                    "The decisions you can see, pending first and oldest first, as pointers: id, question, status, the item it concerns, age. status=pending|done|cancelled; within= a node, for everything below it. `truncated` says when the list was cut. The answer is the `result` in atlas_get.\n"
+                    "\n"
+                    "| Parameter | Type | Required | Default |\n"
+                    "|---|---|---|---|\n"
+                    "| `limit` | integer \\| null | no | `null` |\n"
+                    "| `status` | string \\| null | no | `null` |\n"
+                    "| `within` | string \\| null | no | `null` |\n"
+                    "\n"
+                    "## Routes it calls\n"
+                    "\n"
+                    "- GET `/api/workitems` (`atlas-system-api-workitems`)\n"
                 ),
             },
         ],
@@ -3397,10 +3512,16 @@ NODES = [
                     "  make or move these edges.\n"
                     "- **Find the parent cheaply** (`atlas_search(type=\"story\", q=...)`, then `atlas_structure`). If\n"
                     "  several fit, ask the person. If none fits, say so.\n"
-                    "- **A question only a person can answer is a `decision`**, filed with `POST /api/workitem` under the\n"
-                    "  item it concerns; `atlas_file_work` does not take one. An agent sees only its own person's\n"
-                    "  decisions, and never answers one: that person does, on the board. See\n"
-                    "  Concepts (document *Concepts guide* on node `atlas-system-graph`).\n"
+                    "- **A question only a person can answer is a `decision`.** File it with `atlas_request_decision`\n"
+                    "  under the item it concerns, with the options, what you recommend and why; `atlas_file_work` does\n"
+                    "  not take one. Name the work that waits in `blocks=`. If the answer lists something under\n"
+                    "  `not_linked`, the decision is filed all the same: link the rest, do not file it again.\n"
+                    "- **Look before you ask, and look for the answer:** `atlas_list_decisions(within=...)`, then\n"
+                    "  `atlas_get`, whose `result` is the answer. An agent sees only its own person's decisions, and no\n"
+                    "  tool answers one: that person does, on the board. See Concepts (document *Concepts guide* on node `atlas-system-graph`).\n"
+                    "- **`cwd` is stored relative to the project**, so that a decision does not carry anybody's home\n"
+                    "  folder. Send it relative if you can; of a full path only the part below the project is kept, or\n"
+                    "  the last folder when the project cannot be told.\n"
                     "- **Never invent an id.** A task's id is minted by the server; read it off the response. An epic or\n"
                     "  story takes a slug id (`EPIC-search-rework`) that you propose to the person. `parent`, `binding`\n"
                     "  and `depends_on` must be ids an Atlas tool returned in this session.\n"
@@ -3648,7 +3769,7 @@ NODES = [
                     "\n"
                     "A `decision` is a question that work waits on and a person must answer. It is a workitem, but not a\n"
                     "level of the hierarchy: its parent is the epic, story or task it concerns, and nothing goes under\n"
-                    "it. File one with `POST /api/workitem`:\n"
+                    "it. An agent files one with `atlas_request_decision`, and anything else with `POST /api/workitem`:\n"
                     "\n"
                     "- the **name** is the question, and `body` holds the background as prose;\n"
                     "- `parent` is required, and the id is minted like a task's;\n"
@@ -3662,7 +3783,8 @@ NODES = [
                     "  the project; an absolute path is refused;\n"
                     "- it stays a decision: no edit turns it into another type, or another item into a decision.\n"
                     "\n"
-                    "Work that waits for the answer points at the decision with `depends_on`. A decision counts toward\n"
+                    "Work that waits for the answer points at the decision with `depends_on`; `blocks=` on\n"
+                    "`atlas_request_decision` adds that link and leaves the work's other dependencies alone. A decision counts toward\n"
                     "neither its parent's completion and attention nor a world node's amount of work, and it does not\n"
                     "change the colour of the work that waits for it.\n"
                     "\n"
@@ -3706,6 +3828,8 @@ NODES = [
                     "to the database itself can read everything in it.\n"
                     "\n"
                     "`GET /api/workitems?type=decision&status=pending&assignee=me` lists the ones waiting for you.\n"
+                    "For an agent, `atlas_list_decisions` lists its person's: pending first, oldest first, and with\n"
+                    "`within=` only those below one node. The answer is the decision's `result`.\n"
                     "\n"
                     "## Roll-up: work rolls up, intent rolls down\n"
                     "\n"
@@ -8028,6 +8152,15 @@ NODES = [
                     "- **Front page:** `/` is now a small page with the name, \"Log in\" and the privacy notice. The product\n"
                     "  website has moved out of the install to `site/`, published on its own\n"
                     "  (ADR 0006).\n"
+                    "- **MCP, decisions:** two new tools. `atlas_request_decision` puts a question to the person behind the\n"
+                    "  agent, with options, a recommendation and the work that waits for the answer;\n"
+                    "  `atlas_list_decisions` lists them, pending first and oldest first. There is no tool that answers\n"
+                    "  one: a person does, on the board (Concepts (document *Concepts guide* on node `atlas-system-graph`)). A gateway whose\n"
+                    "  `tools` is a list instead of `[\"*\"]` hides both until you add the two names and restart it. Upgrade\n"
+                    "  atlas-api together with atlas-mcp: with an older one the list is refused as `api_too_old`.\n"
+                    "- **API:** `GET /api/workitems` takes `within=<node id>` (everything below that node, work bound to it\n"
+                    "  included) and `sort=created` (oldest first, with `created_at` on each row). Without them the\n"
+                    "  answer is the same as before.\n"
                     "- **Settings:** `ATLAS_LANDING` is removed. Where it is still set it is ignored; delete the line.\n"
                     "\n"
                     "## v0.2.0-alpha\n"
@@ -9747,6 +9880,11 @@ EDGES = [
         "dst": "atlas-system-api-intents",
     },
     {
+        "src": "atlas-system-tool-list-decisions",
+        "edge_type": "requires",
+        "dst": "atlas-system-api-workitems",
+    },
+    {
         "src": "atlas-system-tool-node-search",
         "edge_type": "requires",
         "dst": "atlas-system-api-search",
@@ -9765,6 +9903,16 @@ EDGES = [
         "src": "atlas-system-tool-path",
         "edge_type": "requires",
         "dst": "atlas-system-api-graph",
+    },
+    {
+        "src": "atlas-system-tool-request-decision",
+        "edge_type": "requires",
+        "dst": "atlas-system-api-edges",
+    },
+    {
+        "src": "atlas-system-tool-request-decision",
+        "edge_type": "requires",
+        "dst": "atlas-system-api-workitems",
     },
     {
         "src": "atlas-system-tool-save-work",

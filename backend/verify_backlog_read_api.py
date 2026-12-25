@@ -348,6 +348,51 @@ def main() -> None:
     check("COMPOSED type=task&status=pending&owner=...: exactly child A",
           {i["id"] for i in composed2} == {"TASK-RDVERIFY-CHILD-A"}, composed2)
 
+    # ---------------------------------------------------------------- E2 --- #
+    print("\n-- E2. `within` (everything below a node) and `sort=created` --")
+
+    def rows(hdr=owner_hdr, **params):
+        return client.get("/api/workitems", params={"page_size": 200, **params}, headers=hdr)
+
+    def ids_of(r):
+        return [i["id"] for i in r.json()["items"]]
+
+    got = set(ids_of(rows(within="STORY-RDVERIFY-PARENT")))
+    check("within=<story>: both children, not the story itself, nothing else",
+          got == {"TASK-RDVERIFY-CHILD-A", "TASK-RDVERIFY-CHILD-B"}, got)
+    got = set(ids_of(rows(within="seed-world-system")))
+    check("within=<world node>: work bound to something further down is below it",
+          "TASK-RDVERIFY-CHILD-A" in got, got)
+    check("...work bound to nothing is not", "TASK-RDVERIFY-CHILD-B" not in got, got)
+    got = ids_of(rows(within="STORY-RDVERIFY-PARENT", status="done"))
+    check("within composes with the other filters", got == ["TASK-RDVERIFY-CHILD-B"], got)
+    missing = rows(within="TASK-RDVERIFY-DOES-NOT-EXIST")
+    check("within an unknown node is a 404, not an empty page",
+          missing.status_code == 404, f"got {missing.status_code}")
+    bad = rows(sort="newest")
+    check("an unknown sort is a 400 naming the field",
+          bad.status_code == 400 and bad.json().get("field") == "sort", bad.text[:160])
+
+    # Filed through the API, because the time comes from the `node.create` event. The type
+    # order is the reverse of the filing order, so sorting by (type, id) cannot pass.
+    writer = {"Authorization": f"Bearer {_mint(models_auth.ROLE_OWNER, 'rdverify-filer', ['read', 'write'])}"}
+    first = client.post("/api/workitem", json={"type": "task", "name": "filed first"}, headers=writer).json()["id"]
+    client.post("/api/workitem", json={"type": "epic", "id": "EPIC-RDVERIFY-SECOND", "name": "filed second"},
+                headers=writer)
+    by_age = rows(sort="created").json()["items"]
+    dated = [i["id"] for i in by_age if i["created_at"]]
+    check("sort=created: oldest first, whatever the type",
+          dated.index(first) < dated.index("EPIC-RDVERIFY-SECOND"), dated)
+    check("...an item no event dates has created_at null and comes last",
+          [i["created_at"] is None for i in by_age] == sorted(i["created_at"] is None for i in by_age)
+          and "TASK-RDVERIFY-CHILD-A" in {i["id"] for i in by_age if i["created_at"] is None}, dated)
+    plain = rows().json()
+    check("neither sent: no created_at, no new filter keys, same order as before",
+          all("created_at" not in i for i in plain["items"])
+          and not {"within", "sort"} & set(plain["filters"])
+          and [(i["type"], i["id"]) for i in plain["items"]]
+          == sorted((i["type"], i["id"]) for i in plain["items"]), plain["filters"])
+
     # ----------------------------------------------------------------- F --- #
     print("\n-- F. Search: a body phrase, and an acceptance-only phrase --")
     total, body_hits = _fetch_all(client, owner_hdr, q="zzqxplorbmarker")
@@ -513,6 +558,17 @@ def main() -> None:
           r_member_parent_filter.status_code == 200 and
           "TASK-RDVERIFY-CHILD-A" not in {i["id"] for i in r_member_parent_filter.json()["items"]},
           r_member_parent_filter.json())
+
+    r_within = client.get("/api/workitems", params={"within": "STORY-RDVERIFY-PARENT"}, headers=member_hdr)
+    check("H6. within=<the private parent> is, for a member, the 404 of a node that never was",
+          r_within.status_code == missing.status_code
+          and r_within.text.replace("STORY-RDVERIFY-PARENT", "X")
+          == missing.text.replace("TASK-RDVERIFY-DOES-NOT-EXIST", "X"), r_within.text[:160])
+    r_within = client.get("/api/workitems", params={"within": "seed-world-system", "page_size": 200},
+                          headers=member_hdr)
+    check("H7. ...and a hidden item is not below a visible world node",
+          r_within.status_code == 200
+          and "TASK-RDVERIFY-CHILD-A" not in {i["id"] for i in r_within.json()["items"]}, r_within.text[:160])
 
     # ----------------------------------------------------------------- I --- #
     print("\n-- I. The two TASK-1050 GIN indexes actually reach the DB --")

@@ -73,8 +73,7 @@ DESCRIPTIONS: dict[str, str] = {
         "Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, "
         "depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug "
         "id. `body` is the spec, never a result. Suggest a binding, do not guess one. "
-        # `decision` is a workitem type, and no MCP tool files one yet (tools_work refuses it).
-        "Decisions are not filed here; their tool is not built yet." + MORE,
+        "A decision is filed with atlas_request_decision." + MORE,
     "atlas_update_work":
         "Update a workitem. status, result, priority, labels and parent (moves it) are plain "
         "(null clears, omitted leaves). body, acceptance, depends_on and binding REPLACE WHOLESALE and need "
@@ -108,6 +107,17 @@ DESCRIPTIONS: dict[str, str] = {
     "atlas_comment_write":
         "Add a comment to a workitem (id, body; markdown), or edit one of your own "
         "(comment_id, body). The comment names you as the author. Deleting is done on the board." + MORE,
+    # ---- decisions (tools_decisions.py); no tool answers one, on purpose
+    "atlas_request_decision":
+        "Put a question to a person: files a `decision` under the item it concerns (parent). options "
+        "[{id,label,detail?}]; recommendation {option,reason}; summary and impact as prose. blocks= "
+        "items that wait for the answer; each gains a dependency and keeps its others. It goes to the "
+        "person your account is linked to, who answers on the board; no tool can. If not_linked is "
+        "not empty, do not file again.",
+    "atlas_list_decisions":
+        "The decisions you can see, pending first and oldest first, as pointers: id, question, status, "
+        "the item it concerns, age. status=pending|done|cancelled; within= a node, for everything "
+        "below it. `truncated` says when the list was cut. The answer is the `result` in atlas_get.",
     # ---- the first-run setup guide (tools_setup.py)
     "atlas_setup_guide":
         "Setup guide: no answers gives the next topic; topic+answers records a Proposed ADR. "

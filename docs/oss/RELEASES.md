@@ -184,6 +184,15 @@ Newest first. Each section is what the GitHub release shows for that tag.
 - **Front page:** `/` is now a small page with the name, "Log in" and the privacy notice. The product
   website has moved out of the install to `site/`, published on its own
   ([ADR 0006](adr/0006-website-apart.md)).
+- **MCP, decisions:** two new tools. `atlas_request_decision` puts a question to the person behind the
+  agent, with options, a recommendation and the work that waits for the answer;
+  `atlas_list_decisions` lists them, pending first and oldest first. There is no tool that answers
+  one: a person does, on the board ([Concepts](guides/concepts.md#decisions)). A gateway whose
+  `tools` is a list instead of `["*"]` hides both until you add the two names and restart it. Upgrade
+  atlas-api together with atlas-mcp: with an older one the list is refused as `api_too_old`.
+- **API:** `GET /api/workitems` takes `within=<node id>` (everything below that node, work bound to it
+  included) and `sort=created` (oldest first, with `created_at` on each row). Without them the
+  answer is the same as before.
 - **Settings:** `ATLAS_LANDING` is removed. Where it is still set it is ignored; delete the line.
 
 ## v0.2.0-alpha

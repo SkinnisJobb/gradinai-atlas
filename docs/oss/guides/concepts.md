@@ -116,7 +116,7 @@ Every change to the graph is recorded in `graph_event`, with the account that ma
 
 A `decision` is a question that work waits on and a person must answer. It is a workitem, but not a
 level of the hierarchy: its parent is the epic, story or task it concerns, and nothing goes under
-it. File one with `POST /api/workitem`:
+it. An agent files one with `atlas_request_decision`, and anything else with `POST /api/workitem`:
 
 - the **name** is the question, and `body` holds the background as prose;
 - `parent` is required, and the id is minted like a task's;
@@ -130,7 +130,8 @@ it. File one with `POST /api/workitem`:
   the project; an absolute path is refused;
 - it stays a decision: no edit turns it into another type, or another item into a decision.
 
-Work that waits for the answer points at the decision with `depends_on`. A decision counts toward
+Work that waits for the answer points at the decision with `depends_on`; `blocks=` on
+`atlas_request_decision` adds that link and leaves the work's other dependencies alone. A decision counts toward
 neither its parent's completion and attention nor a world node's amount of work, and it does not
 change the colour of the work that waits for it.
 
@@ -174,6 +175,8 @@ the purpose. Nothing lists other people's decisions, so the id has to be known. 
 to the database itself can read everything in it.
 
 `GET /api/workitems?type=decision&status=pending&assignee=me` lists the ones waiting for you.
+For an agent, `atlas_list_decisions` lists its person's: pending first, oldest first, and with
+`within=` only those below one node. The answer is the decision's `result`.
 
 ## Roll-up: work rolls up, intent rolls down
 
