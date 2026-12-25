@@ -63,6 +63,14 @@
 .wlabels { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
 .wlabel { font-size: calc(10px * var(--ui-scale)); padding: 0 5px; border-radius: 4px; background: var(--panel-2);
   color: var(--ink-soft); border: 1px solid var(--line); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Work that waits on a person's answer: its own colour, and always the words with it. It wins
+   over the status edge, because the column or the pill already says the status. */
+.waittag { justify-self: start; max-width: 100%; font-size: calc(10.5px * var(--ui-scale)); font-weight: 600; line-height: 1.3; color: var(--wait);
+  border: 1px solid var(--wait); border-radius: 999px; padding: 1px 7px; background: color-mix(in srgb, var(--wait) 9%, var(--panel)); }
+.wcard.waits { border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); border-left-color: var(--wait);
+  background: color-mix(in srgb, var(--wait) 5%, var(--panel)); }
+.ecard.waits { border-right-color: var(--wait); border-bottom-color: var(--wait); border-left-color: var(--wait); }
+.enums .st-wait, .enums .st-wait b { color: var(--wait); }
 .wbot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
 
 .nchip { display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 26px); min-width: 0; border: 1px solid var(--line-strong); background: var(--panel-2);
@@ -142,3 +150,6 @@
 .brow .bname { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brow .bname .bn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .brow .bname .lane-prog { font-weight: 400; flex: none; }
+/* The words go on a line of their own, so they take no width from the name. */
+.brow.waits { box-shadow: inset 3px 0 0 var(--wait); }
+.brow .waittag { grid-column: 2 / -1; margin-top: -4px; }

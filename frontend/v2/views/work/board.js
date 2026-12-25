@@ -16,6 +16,7 @@
 // - Hovering a node in the graph outlines the cards in that node's scope.
 
 import { scopeItems, boardColumn, boundNode, epicOf, storyOf, worldDesc, containsParents, cmpNodes, workCounts } from "../../core/graph-model.js";
+import { waitOf, waitLabel } from "../../core/waiting.js";
 import { uniqueShorts } from "../../core/shortlabel.js";
 import { prefs } from "../../core/prefs.js";
 import { el, button, iconSvg, statusPill, avatar, attColor, priorityTag, labelChips } from "../../ui/dom.js";
@@ -88,6 +89,22 @@ export function mountBoard(pane, store, ix) {
     return b;
   }
 
+  /** What `id` waits for, if it waits on a person's answer. @param {string} id */
+  const wait = (id) => waitOf(ix, id, /** @type {string|null} */ (store.get().me));
+  /**
+   * Mark a card, row or lane that waits on a person: the colour, and the words that say it.
+   * Returns the words for the caller to place, or null when it does not wait.
+   * @param {HTMLElement} on @param {string} id
+   */
+  function waitTag(on, id) {
+    const w = wait(id);
+    if (!w) return null;
+    on.classList.add("waits");
+    const t = el("span", "waittag", waitLabel(w));
+    t.title = w.on.map((d) => byId(d).name).join("\n");
+    return t;
+  }
+
   /** @param {string} id */
   function card(id) {
     const n = byId(id), c = el("article", "wcard st-" + n.status);
@@ -95,6 +112,7 @@ export function mountBoard(pane, store, ix) {
     const top = el("div", "wtop"); top.append(iconSvg(n.type, "ti"), el("span", "wid", id));
     const prio = priorityTag(n.priority); if (prio) top.append(prio);
     c.append(top);
+    const waits = waitTag(c, id); if (waits) c.append(waits);
     c.append(el("div", "wname", n.name));
     const tags = labelChips(n.labels); if (tags) c.append(tags);
     const st = storyOf(ix, id); if (st) c.append(el("div", "wctx", "in " + byId(st).name));
@@ -244,6 +262,7 @@ export function mountBoard(pane, store, ix) {
     const nm = button(n.name, () => store.set({ selected: /** @type {string} */ (l.epic) }), "lane-name"); nm.title = l.epic;
     h.append(iconSvg("epic", "ti"), nm, statusPill(n.status), nodeChip(boundNode(ix, l.epic)));
     if (c.count) h.append(progress(c));
+    const waits = waitTag(h, l.epic); if (waits) h.append(waits);
     if (shut) h.append(el("span", "lane-count", plural(l.items.length, "card") + " here"));
     if (B.epic !== l.epic) h.append(button("Only this epic", () => { B.epic = l.epic; save(); render(); }, "linkbtn lane-only"));
     return h;
@@ -271,6 +290,7 @@ export function mountBoard(pane, store, ix) {
       const n = byId(e), c = workCounts(ix, e), here = /** @type {string[]} */ (m.get(e));
       const k = el("article", "ecard st-" + n.status); k.tabIndex = 0; k.dataset.id = e; k.dataset.node = boundNode(ix, e) || "";
       const top = el("div", "etop"); top.append(iconSvg("epic", "ti"), el("span", "wid", e), statusPill(n.status)); k.append(top);
+      const waits = waitTag(k, e); if (waits) k.append(waits);
       k.append(el("h3", "ename", n.name));
       const bar = el("div", "ebar"), fill = el("span"); fill.style.width = (c.completion * 100) + "%"; bar.append(fill);
       k.append(bar, el("div", "epct", c.count ? `${Math.round(c.completion * 100)}% · ${c.done} of ${c.count} done` : "No work filed under it yet"));
@@ -278,6 +298,11 @@ export function mountBoard(pane, store, ix) {
       for (const [st, label] of [["in_progress", "in progress"], ["blocked", "blocked"], ["pending", "to do"]]) {
         const x = here.filter((i) => boardColumn(byId(i).status) === st).length;
         if (x) { const sp = el("span", "sumi st-" + st); sp.append(el("b", null, String(x)), " " + label); nums.append(sp); }
+      }
+      const waiting = here.map(wait);
+      for (const mine of [true, false]) {
+        const x = waiting.filter((w) => w && w.mine === mine).length;
+        if (x) { const sp = el("span", "sumi st-wait"); sp.append(el("b", null, String(x)), " " + waitLabel({ mine }).toLowerCase()); nums.append(sp); }
       }
       if (nums.childElementCount) k.append(nums);
       const bot = el("div", "wbot"); bot.append(nodeChip(boundNode(ix, e)), avatar(n.assignee, /** @type {string|null} */ (store.get().me))); k.append(bot);
@@ -325,6 +350,7 @@ export function mountBoard(pane, store, ix) {
       const nm = el("span", "bname"); nm.append(el("span", "bn", n.name));
       if (n.type === "epic") { const c = workCounts(ix, id); if (c.count) nm.append(progress(c)); }
       r.append(iconSvg(n.type, "ti"), nm, el("span", "wid", id), statusPill(n.status), nodeChip(boundNode(ix, id)), avatar(n.assignee, /** @type {string|null} */ (store.get().me)));
+      const waits = waitTag(r, id); if (waits) r.append(waits);
       hookRow(r, id); list.append(r);
     };
     /** @param {string} id @param {number} d */

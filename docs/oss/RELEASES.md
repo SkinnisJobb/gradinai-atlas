@@ -184,6 +184,16 @@ Newest first. Each section is what the GitHub release shows for that tag.
 - **Front page:** `/` is now a small page with the name, "Log in" and the privacy notice. The product
   website has moved out of the install to `site/`, published on its own
   ([ADR 0006](adr/0006-website-apart.md)).
+- **Dashboard:** three new boxes. *Waiting on you* lists the decisions you must answer and comes
+  first, *Waiting on a decision* shows which of your work waits on one, and *Flow and agents* shows
+  the tasks you finished, the decisions you answered and what your agents wrote
+  ([Concepts](guides/concepts.md#the-board-and-docs)).
+- **Board:** work that waits on a person's answer, and the pending decision itself, has a colour of
+  its own and the words *Waiting on you* or *Waiting on an answer*. Only people who may read the
+  decision see either.
+- **API:** `GET /api/me/stats` has a new key, `decisions`: how many you answered in the last 7 days and
+  the 7 before, and the median wait. `GET /api/workitems` takes `include_status_since=1`, which adds
+  when each item got the status it has.
 - **Settings:** `ATLAS_LANDING` is removed. Where it is still set it is ignored; delete the line.
 
 ## v0.2.0-alpha

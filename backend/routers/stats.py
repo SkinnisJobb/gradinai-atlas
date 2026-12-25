@@ -1,5 +1,5 @@
 """`GET /api/me/stats` (TASK-1444, STORY-atlas-dashboard-agent-stats): the signed-in person's
-task flow and their agents' writes, as a handful of numbers.
+task flow, the decisions they answered and their agents' writes, as a handful of numbers.
 
 ONE READ-ONLY ROUTE, so the dashboard never pages through `graph_event` in the browser.
 Registered on the app by `main.py` via `include_router`.
@@ -21,7 +21,15 @@ WHAT IS COUNTED.
     an epic or story reaching done is not a task done (owner decision, 2026-10-30).
   - `agents`: per agent account linked to the person, the `graph_event` rows it wrote in the
     same two windows and the time of its latest write (any age), or null.
-  - `decisions`: deliberately ABSENT, not zero: this route does not count them.
+  - `decisions`: DECISIONS assigned to the person that stand ANSWERED (`done`), by the time of
+    the answer, in the same two windows (`answered`), and the median time they waited for it
+    (`median_wait_seconds`, null when none was answered in that window). A cancelled decision
+    was not answered. An answer stands until the decision is reopened, which removes it, so a
+    REOPENED decision counts as nothing while it waits. Answered again, it counts ONCE, at the
+    new answer, and its wait runs from the reopening: that is when the question was asked again,
+    and the time it spent settled is nobody's wait. Otherwise the wait runs from the decision's
+    move to `pending`, normally when it was filed, also when somebody else had it first: it is
+    the question that waited. One with no such event on record counts, without a wait.
 
 ACCESS. Every count is computed from rows already filtered INSIDE the query by
 `_event_visibility_clauses`, the rule of `GET /api/events`: an event is counted only when every node it names
@@ -35,6 +43,7 @@ PAYLOAD (ADR 0040: measure it). Numbers, two dates and one short label per agent
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
+from statistics import median
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
@@ -46,6 +55,7 @@ import models_graph
 from attention import _norm
 from db import session
 from deps import _event_visibility_clauses
+from node_types import DECISION_TYPE
 
 router = APIRouter()
 
@@ -62,9 +72,29 @@ def _stats_person_id(principal) -> str | None:
     return principal.user_id or None
 
 
+def _standing_answers(rows) -> list[tuple[datetime | None, datetime]]:
+    """`(asked, answered)` for each decision whose answer stands, from its `node.status` events
+    `(node_id, at, detail)`, oldest first. Only a MOVE counts: an event that says the status it
+    already had neither asks the question again nor answers it again."""
+    asked: dict[str, datetime] = {}
+    answered: dict[str, tuple[datetime | None, datetime]] = {}
+    for node_id, at, detail in rows:
+        detail = detail if isinstance(detail, dict) else {}
+        was, to = _norm(detail.get("from")), _norm(detail.get("to"))
+        if to == was:
+            continue
+        answered.pop(node_id, None)
+        if to == "pending":
+            asked[node_id] = at
+        elif to == "done":
+            answered[node_id] = (asked.get(node_id), at)
+    return list(answered.values())
+
+
 @router.get("/api/me/stats")
 def my_stats() -> JSONResponse:
-    """The signed-in person's tasks done per day and their agents' writes, last 7 days and the 7 before.
+    """The signed-in person's tasks done per day, decisions answered and their agents' writes,
+    last 7 days and the 7 before.
 
     An agent token gets its own person's numbers, or 403 when it is linked to no person. There
     is no parameter that selects a person.
@@ -117,6 +147,29 @@ def my_stats() -> JSONResponse:
             if i is not None:
                 per_day[i] += 1
 
+        # --- decisions answered ----------------------------------------------------
+        # Every status event of the person's decisions, whatever its age: the question may have
+        # been asked long before the window its answer falls in.
+        rows = s.execute(
+            select(Event.node_id, Event.at, Event.detail)
+            .join(Node, Node.id == Event.node_id)
+            .where(Event.action == "node.status",
+                   Node.assignee_user_id == person_id,
+                   Node.type == DECISION_TYPE,
+                   *vis)
+            .order_by(Event.at, Event.id)
+        ).all()
+        answered = {"current": 0, "previous": 0}
+        waits: dict[str, list[float]] = {"current": [], "previous": []}
+        for asked_at, answered_at in _standing_answers(rows):
+            i = bucket(answered_at)
+            if i is None:
+                continue
+            window = "current" if i >= WINDOW_DAYS else "previous"
+            answered[window] += 1
+            if asked_at is not None:
+                waits[window].append((answered_at - asked_at).total_seconds())
+
         # --- the person's agents ---------------------------------------------------
         agents = s.scalars(
             select(models_auth.AuthUser)
@@ -148,5 +201,9 @@ def my_stats() -> JSONResponse:
         "window_days": WINDOW_DAYS,
         "tasks_done_per_day": {"current": current, "previous": previous},
         "tasks_done": {"current": sum(current), "previous": sum(previous)},
+        "decisions": {
+            "answered": answered,
+            "median_wait_seconds": {w: round(median(v)) if v else None for w, v in waits.items()},
+        },
         "agents": agent_out,
     })

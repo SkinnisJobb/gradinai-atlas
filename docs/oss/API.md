@@ -1244,7 +1244,7 @@ Not in the OpenAPI schema (`include_in_schema=False`).
 
 #### `GET /api/me/stats`
 
-**My Stats.** The signed-in person's tasks done per day and their agents' writes, last 7 days and the 7 before.
+**My Stats.** The signed-in person's tasks done per day, decisions answered and their agents' writes, last 7 days and the 7 before.
 
 **Auth:** Signed in: a session cookie or an `Authorization: Bearer` token.
 
@@ -1396,6 +1396,7 @@ Not in the OpenAPI schema (`include_in_schema=False`).
 | `binding` | query | string or null | no |  |  |
 | `include_ancestors` | query | integer | no | `0` |  |
 | `include_prose` | query | integer | no | `0` |  |
+| `include_status_since` | query | integer | no | `0` |  |
 | `label` | query | string or null | no |  |  |
 | `owner` | query | string or null | no |  |  |
 | `page` | query | integer | no | `1` |  |
