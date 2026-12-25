@@ -266,6 +266,7 @@ test("the types and the ladder come from the vocabulary passed in, not from grap
   assert.equal(ix.byId.get("dec").isWork, true, "a type outside the ladder is still work");
   assert.equal(ix.byId.get("dec").status, "proposed", "and gets a work status");
   assert.deepEqual(scopeItems(ix, "comp"), ["dec"], "and is on its node's board");
+  assert.equal(workCounts(ix, "comp").count, 0, "but is not counted as work to finish");
   assert.deepEqual(parentChoices(ix, "dec"), [], "but is offered no parent rung");
   assert.ok(!parentChoices(ix, "task").includes("dec"), "and is never offered as a parent");
   // The move picker offers what it offered before, for each rung.

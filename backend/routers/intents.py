@@ -17,6 +17,7 @@ from models_graph import Node as GraphNode
 from db import session
 import audit_log  # STORY-oss-16 / TASK-1382: the read audit (off unless ATLAS_AUDIT_READS=1)
 from deps import (
+    _decision_frozen_refusal,
     record_graph_event,
     _visible_node_ids,
     _may_see_node,
@@ -177,7 +178,8 @@ def create_intent(node_id: str, body: IntentWrite, request: Request) -> JSONResp
     with session() as s:
         if s.get(GraphNode, node_id) is None:
             return JSONResponse({"error": f"unknown node {node_id!r}"}, status_code=404)
-        denied = _guard_node_access(s, node_id) or _require_project_role(s, [node_id], rbac.EDITOR)
+        denied = (_guard_node_access(s, node_id) or _require_project_role(s, [node_id], rbac.EDITOR)
+                  or _decision_frozen_refusal(s, node_id))
         if denied is not None:
             return denied
         clash = s.scalars(
@@ -251,7 +253,8 @@ def edit_intent(intent_id: int, body: IntentPatch, request: Request) -> JSONResp
         # of every hidden node by counting upwards.
         if row is None or not _may_see_node(s, row.node_id):
             return JSONResponse({"error": f"unknown intent {intent_id}"}, status_code=404)
-        refused = _require_project_role(s, [row.node_id], rbac.EDITOR)
+        refused = (_require_project_role(s, [row.node_id], rbac.EDITOR)
+                   or _decision_frozen_refusal(s, row.node_id))
         if refused is not None:
             return refused
 
@@ -315,7 +318,8 @@ def delete_intent(intent_id: int, body: IntentDelete, request: Request) -> JSONR
         # of every hidden node by counting upwards.
         if row is None or not _may_see_node(s, row.node_id):
             return JSONResponse({"error": f"unknown intent {intent_id}"}, status_code=404)
-        refused = _require_project_role(s, [row.node_id], rbac.MAINTAINER)
+        refused = (_require_project_role(s, [row.node_id], rbac.MAINTAINER)
+                   or _decision_frozen_refusal(s, row.node_id))
         if refused is not None:
             return refused
         node_id = row.node_id

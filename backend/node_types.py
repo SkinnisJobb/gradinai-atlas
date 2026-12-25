@@ -49,7 +49,7 @@ from models_graph import Edge, EdgeType, Node, NodeType
 # `rank` (TASK-1389) is the type's rung on the work hierarchy, top first: epic
 # 0, story 1, task 2. It is NOT a `node_type` column (`ensure_backlog_node_types`
 # leaves it out of the row); it only feeds the derived tuples below the seeds.
-# A workitem-family type that is not a rung (ADR 0048's `decision`) gets none.
+# A workitem-family type that is not a rung (`decision`) gets none.
 # --------------------------------------------------------------------------- #
 
 # Minimal, permissive JSON-Schema per backlog node type. additionalProperties
@@ -62,6 +62,76 @@ _BACKLOG_ATTRS_SCHEMA = {
         "status": {"type": ["string", "null"]},
         "depends_on": {"type": "array", "items": {"type": "string"}},
     },
+    "additionalProperties": True,
+}
+
+#: The three statuses a `decision` may hold: `pending` (waiting),
+#: `done` (answered), `cancelled` (no longer relevant). A subset of
+#: `attention.SETTABLE_STATUSES`; the other settable values are refused for it.
+DECISION_STATUSES: tuple[str, ...] = ("pending", "done", "cancelled")
+
+#: A leading `/`, `\` or a drive letter: an absolute path. `origin.cwd` must be
+#: project-relative: an absolute workstation path normally carries the OS user name.
+ABSOLUTE_PATH_PATTERN = r"^([/\\]|[A-Za-z]:)"
+
+# Where a decision's fields live: what a machine reads, filters on or renders as a
+# control lives in `attributes` and is checked here. The prose (`## Summary`,
+# `## Impact`, optionally `## Question`) stays in `body`, and the question is
+# the name. Nested objects stay open (`additionalProperties` unset) so a later
+# key is additive; a shape a reader relies on (an option's id and label) is required.
+_DECISION_ATTRS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "status": {"enum": list(DECISION_STATUSES)},
+        "depends_on": {"type": "array", "items": {"type": "string"}},
+        "options": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "detail": {"type": ["string", "null"]},
+                },
+                "required": ["id", "label"],
+            },
+        },
+        "recommendation": {
+            "type": "object",
+            "properties": {
+                "option": {"type": "string", "minLength": 1},
+                "reason": {"type": ["string", "null"]},
+            },
+            "required": ["option"],
+        },
+        "origin": {
+            "type": "object",
+            "properties": {
+                "agent": {"type": ["string", "null"]},
+                "session_id": {"type": ["string", "null"]},
+                "cwd": {"type": ["string", "null"], "not": {"pattern": ABSOLUTE_PATH_PATTERN}},
+                "project": {"type": ["string", "null"]},
+            },
+        },
+        "triggered_by": {
+            "oneOf": [
+                {"const": "agent"},
+                {"type": "object",
+                 "properties": {"guardrail": {"type": "string", "minLength": 1}},
+                 "required": ["guardrail"]},
+            ],
+        },
+        "proposed_node": {
+            "type": "object",
+            "properties": {
+                "parent": {"type": "string", "minLength": 1},
+                "name": {"type": "string", "minLength": 1},
+                "type": {"type": "string", "minLength": 1},
+            },
+            "required": ["parent", "name", "type"],
+        },
+    },
+    "required": ["status"],
     "additionalProperties": True,
 }
 
@@ -100,10 +170,30 @@ NODE_TYPE_SEEDS: dict[str, dict] = {
         # rows. See models_graph.py where the validator was deleted for why.
         "requires_edge": None,
     },
+    # A question waiting on a person (docs/oss/guides/concepts.md, "Decisions"). A workitem, but NOT
+    # a rung: no `rank`, so it is in WORKITEM_TYPES and not in WORKITEM_LADDER.
+    # Its parent (`contains`) is the epic, story or task it concerns; it never
+    # has children (`leaf`), always has an assignee, holds only
+    # DECISION_STATUSES, and counts toward neither its parent's completion nor
+    # its attention (`rollup: False`). Created only through POST /api/workitem.
+    "decision": {
+        "attributes_schema": _DECISION_ATTRS_SCHEMA,
+        "leaf": True,
+        "rollup": False,
+        "agent_instructions": "A decision waiting on a person. The name is the "
+                               "question; `body` holds `## Summary` and `## Impact`. Its parent is "
+                               "the epic, story or task it concerns, and work waiting on it points "
+                               "at it with `depends_on`. Only pending, done and cancelled.",
+        "status": "approved",
+        "family": "workitem",
+        "requires_edge": None,
+    },
 }
 
 # Seed keys that are code-only facts about a type, not `node_type` columns.
-_SEED_ONLY_KEYS = ("rank",)
+# `leaf`: the type never has work children. `rollup: False`: the
+# type is left out of its parent's completion and attention (attention.derive).
+_SEED_ONLY_KEYS = ("rank", "leaf", "rollup")
 
 #: Every workitem-family type: the ladder rungs in rank order, then any type
 #: without a rank in seed order. `deps.WORKITEM_TYPES` is this tuple, and so is
@@ -118,9 +208,21 @@ BACKLOG_TYPES = WORKITEM_TYPES
 #: `deps.WORK_HIERARCHY_RANK` and `/api/vocabulary`'s `workitem_ladder` read it.
 WORKITEM_LADDER: tuple[str, ...] = tuple(t for t in WORKITEM_TYPES if NODE_TYPE_SEEDS[t].get("rank") is not None)
 
+#: Named once so the routes that keep its rules do not each spell the string.
+DECISION_TYPE = "decision"
+
+#: Workitem types that never have work children: refused as a parent.
+LEAF_TYPES: frozenset[str] = frozenset(t for t in WORKITEM_TYPES if NODE_TYPE_SEEDS[t].get("leaf"))
+
+#: Workitem types left out of their parent's completion and attention.
+#: `attention.derive` drops the `contains` edge into one of these
+#: from its rollup adjacency, and `attention.work_load` does not count them.
+NO_ROLLUP_TYPES: frozenset[str] = frozenset(
+    t for t in WORKITEM_TYPES if NODE_TYPE_SEEDS[t].get("rollup") is False)
+
 
 def ensure_backlog_node_types(s: Session) -> None:
-    """Idempotently make sure epic/story/task node_type rows exist (insert-if-
+    """Idempotently make sure the workitem node_type rows exist (insert-if-
     missing; update every seeded field in place if they already exist, so an
     edit to the schema above takes effect on the next boot)."""
     existing = {nt.id: nt for nt in s.scalars(select(NodeType).where(NodeType.id.in_(NODE_TYPE_SEEDS))).all()}
@@ -459,7 +561,8 @@ def ensure_edge_types(s: Session) -> None:
 
 
 def edge_type_warnings(s: Session, visible_ids: set[str] | None = None,
-                       loop_ids: set[str] | None = None) -> list[dict]:
+                       loop_ids: set[str] | None = None,
+                       whole: bool | None = None) -> list[dict]:
     """Drift between the `edge_type` registry and what `edge` actually holds.
 
     Shaped like `name_register_warnings`/`auth.token_warnings`: a list that is
@@ -499,9 +602,14 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None,
     `visible_ids` is a caller's `deps._visible_node_ids` (None = unrestricted).
     Only edges with both ends in it are looked at, for the counts as for the
     example. `declared_active_zero_rows` is then left out: a caller who sees part
-    of the graph cannot be told a type is unused in all of it. `loop_ids` is the
-    same for `contains_cycle` alone.
+    of the graph cannot be told a type is unused in all of it. `whole` says that
+    they do see all of it, other people's decisions apart; it defaults to
+    `visible_ids` being None. `loop_ids` is the same as `visible_ids`, for
+    `contains_cycle` alone.
     """
+    if whole is None:
+        whole = visible_ids is None
+
     def seen(q, ids=visible_ids):
         return q if ids is None else q.where(Edge.src.in_(ids), Edge.dst.in_(ids))
 
@@ -520,7 +628,7 @@ def edge_type_warnings(s: Session, visible_ids: set[str] | None = None,
     for type_id in sorted(declared):
         et = declared[type_id]
         count = counts.get(type_id, 0)
-        if et.status == "active" and count == 0 and visible_ids is None:
+        if et.status == "active" and count == 0 and whole:
             out.append({"edge_type": type_id, "reason": "declared_active_zero_rows"})
         elif et.status == "dead" and count > 0:
             out.append({

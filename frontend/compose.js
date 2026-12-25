@@ -61,7 +61,10 @@ function clear(node) {
 // state.js's STATUS_CHOICES uses for the same reason (a type STRING is
 // presentation vocabulary, not a graph id; AGENTS.md's "no module may encode
 // the graph" is about ids, not about writing "Epic" for "epic").
-var TYPE_LABELS = { epic: "Epic", story: "Story", task: "Task" };
+var TYPE_LABELS = { epic: "Epic", story: "Story", task: "Task", decision: "Decision" };
+
+// The types whose id the server mints; the form asks for no id for these.
+var MINTED_ID = { task: true, decision: true };
 
 var overlay = null;
 var lastFocus = null;
@@ -319,9 +322,9 @@ function buildForm() {
   form.appendChild(idWrap);
 
   function syncIdVisibility() {
-    var isTask = typeSelect.value === "task";
-    idWrap.hidden = isTask;
-    if (isTask) idInput.value = "";
+    var minted = MINTED_ID[typeSelect.value] === true;
+    idWrap.hidden = minted;
+    if (minted) idInput.value = "";
   }
   typeSelect.addEventListener("change", syncIdVisibility);
 
@@ -475,7 +478,7 @@ function buildForm() {
     var name = nameInput.value.trim();
     if (!name) { showFieldError("name", "A name is required."); return; }
     var idValue = idInput.value.trim();
-    if (type !== "task" && !idValue) {
+    if (!MINTED_ID[type] && !idValue) {
       showFieldError("id", "Epics and stories need a short id (no minter exists for them yet).");
       return;
     }
@@ -492,7 +495,7 @@ function buildForm() {
       status: statusSelect.value || null,
       csrf_token: CSRF_TOKEN,
     };
-    if (type !== "task") payload.id = idValue;
+    if (!MINTED_ID[type]) payload.id = idValue;
 
     submitting = true;
     submitBtn.disabled = true;

@@ -16,6 +16,7 @@ const ACTION = /** @type {Record<string, string>} */ ({
   "node.acceptance.attested": "Acceptance changed on a person's approval", "node.acceptance.propose": "Acceptance proposed",
   "node.acceptance.approve": "Acceptance proposal approved", "node.acceptance.reject": "Acceptance proposal rejected",
   "node.comment.create": "Comment added", "node.comment.update": "Comment edited", "node.comment.delete": "Comment removed",
+  "node.decision.audit_read": "Read by an administrator for audit",
   "node.config.set": "Setting changed",
 });
 
@@ -41,6 +42,7 @@ export function detailText(d, action) {
   if (d.quote) parts.push(`“${d.quote}”`);
   if (Array.isArray(d.new)) parts.push(`${Array.isArray(d.old) ? d.old.length + " → " : ""}${d.new.length} criteria`);
   if (d.proposed_by) parts.push("proposed by " + d.proposed_by);
+  if (d.purpose) parts.push(`purpose: ${d.purpose}`);
   if (d.edge_type) parts.push(`${d.edge_type}: ${fmt(d.src)} → ${fmt(d.dst)}`);
   if (d.type) parts.push("type: " + d.type);
   if (d.name) parts.push("name: " + d.name);

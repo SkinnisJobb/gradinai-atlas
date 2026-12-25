@@ -73,8 +73,7 @@ DESCRIPTIONS: dict[str, str] = {
         "Create a workitem (a type atlas_capabilities lists) with its acceptance, parent, binding, "
         "depends_on, priority (low|medium|high|critical) and labels in one transaction. A task's id is minted; an epic or story needs a slug "
         "id. `body` is the spec, never a result. Suggest a binding, do not guess one. "
-        # Decisions are ADR 0048's planned workitem type; no MCP tool files them yet. The ADR
-        # number stays here, not in the text: verify_tool_descriptions.py refuses ticket ids.
+        # `decision` is a workitem type, and no MCP tool files one yet (tools_work refuses it).
         "Decisions are not filed here; their tool is not built yet." + MORE,
     "atlas_update_work":
         "Update a workitem. status, result, priority, labels and parent (moves it) are plain "

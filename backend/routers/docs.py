@@ -12,8 +12,8 @@ import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Co
 import auth         # THE GATE (TASK-967) + service tokens (TASK-968)
 from models_graph import Node as GraphNode
 from db import session
-from deps import (record_graph_event, EdgeDelete, _may_see_node, _guard_node_access,
-                  _require_project_role)
+from deps import (record_graph_event, EdgeDelete, _may_see_node, _decision_frozen_refusal,
+                  _guard_node_access, _require_project_role)
 import rbac
 import audit_log  # STORY-oss-16: the read audit (off unless ATLAS_AUDIT_READS=1)
 
@@ -155,6 +155,9 @@ def put_node_doc(node_id: str, body: NodeDocWrite, request: Request) -> JSONResp
         denied = _guard_node_access(s, node_id) or _require_project_role(s, [node_id], rbac.EDITOR)
         if denied is not None:
             return denied
+        refused = _decision_frozen_refusal(s, node_id)
+        if refused is not None:
+            return refused
 
         row = s.scalar(
             select(models_graph.NodeDoc).where(
@@ -223,6 +226,9 @@ def delete_node_doc(node_id: str, path: str, request: Request,
         denied = _guard_node_access(s, node_id) or _require_project_role(s, [node_id], rbac.MAINTAINER)
         if denied is not None:
             return denied
+        refused = _decision_frozen_refusal(s, node_id)
+        if refused is not None:
+            return refused
         row = s.scalar(
             select(models_graph.NodeDoc).where(
                 models_graph.NodeDoc.node_id == node_id,

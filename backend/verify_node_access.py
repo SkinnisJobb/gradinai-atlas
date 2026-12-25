@@ -750,6 +750,9 @@ COVERAGE: dict[tuple[str, str], tuple[bool, str]] = {
         True, "_guard_node_access on the item; session-only"),
     ("POST", "/api/workitem/{workitem_id}/acceptance-proposal/{proposal_id}/reject"): (
         True, "_guard_node_access on the item; session-only"),
+    ("POST", "/api/workitem/{workitem_id}/audit-read"): (
+        True, "owner SESSION only; one decision, by id, with a purpose, recorded on it "
+              "(verify_decision_access.py section G)"),
     ("PUT", "/api/node/{node_id}/doc"): (True, "_guard_node_access"),
     ("DELETE", "/api/node/{node_id}/doc"): (True, "_guard_node_access"),
     ("POST", "/api/node/{node_id}/intent"): (True, "_guard_node_access"),

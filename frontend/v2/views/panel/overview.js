@@ -48,7 +48,7 @@ export function renderOverview(body, ctx) {
     const s = section(body, "This item"), dl = el("dl", "facts");
     /** @param {string} k @param {Node|string} v */
     const fact = (k, v) => { dl.append(el("dt", null, k)); const dd = el("dd"); dd.append(v); dl.append(dd); };
-    fact("Status", statusControl(ctx, full.status || n.status));
+    fact("Status", statusControl(ctx, full.status || n.status, full.question_revision));
     fact("Assignee", assigneeControl(ctx, full.assignee || null));
     const prio = priorityTag(full.priority || null); if (prio) fact("Priority", prio);
     const tags = labelChips(full.labels || []); if (tags) fact("Labels", tags);
@@ -222,10 +222,12 @@ export function workLink(ctx, wid) {
  * The status control: the same choices and the same route as the legacy panel
  * (`POST /api/node/{id}/status`). A refusal is shown under the control, in the
  * API's own words. Success asks app.js to refetch the graph, because the change
- * moves rollups and board columns on other nodes too.
- * @param {any} ctx @param {string} current
+ * moves rollups and board columns on other nodes too. A decision's answer names the
+ * `revision` of the question shown here; if it has changed, the panel is redrawn with
+ * the new one, and nothing is saved.
+ * @param {any} ctx @param {string} current @param {string} [revision]
  */
-function statusControl(ctx, current) {
+function statusControl(ctx, current, revision) {
   const box = el("div", "statusctl"), row = el("div", "seg"), err = el("div", "err");
   row.setAttribute("role", "group"); row.setAttribute("aria-label", "Set the status");
   for (const c of STATUS_CHOICES) {
@@ -233,10 +235,15 @@ function statusControl(ctx, current) {
       if (c.value === current) return;
       for (const x of row.querySelectorAll("button")) /** @type {HTMLButtonElement} */ (x).disabled = true;
       err.textContent = "";
-      setStatus(ctx.id, c.value).then(() => {
+      setStatus(ctx.id, c.value, revision).then(() => {
         toast(`${ctx.id} is now ${c.label}`);
         ctx.store.set({ stale: Date.now() });
       }).catch((e) => {
+        if (e && e.code === "question_changed") {
+          toast(`${ctx.id}: ${e.message}`, "error");
+          ctx.store.set({ stale: Date.now() });
+          return;
+        }
         for (const x of row.querySelectorAll("button")) /** @type {HTMLButtonElement} */ (x).disabled = false;
         err.textContent = (e && e.message) || "Could not save that status.";
       });

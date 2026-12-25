@@ -13,7 +13,7 @@ import audit_log    # STORY-oss-16: the read audit (off unless ATLAS_AUDIT_READS
 import models_graph  # Atlas v2 object-graph schema (ADR 0019); coexists with Component below
 import models_auth   # auth_* + node_visibility, own Bases (ADR 0025/0026, TASK-966/973)
 from db import session
-from deps import _assignee_map, _visible_node_ids, _require_owner, _acting_user_id
+from deps import _assignee_map, _event_visibility_clauses, _require_owner, _acting_user_id
 
 router = APIRouter()
 
@@ -210,7 +210,7 @@ def list_events(request: Request,
       since/until  — ISO-8601, inclusive lower bound and exclusive upper.
       page/page_size — 1-based; `page_size` clamps to EVENT_LIST_MAX_PAGE_SIZE.
 
-    ACCESS. `_visible_node_ids` is applied INSIDE the query, on BOTH governing
+    ACCESS. The visibility rule (`_event_visibility_clauses`) is applied INSIDE the query, on BOTH governing
     columns, and an event is returned only when EVERY node it names is visible
     — an AND, because an edge from a shared node into a private one describes
     the private one. `verify_graph_event.py` §E proves this by attempting the
@@ -218,7 +218,9 @@ def list_events(request: Request,
 
     An event about a node that has since been DELETED is visible to an owner
     (who is unrestricted) and to nobody else, because a deleted id is in no
-    computed visible set. Fail-closed and deliberate; see `delete_node`.
+    computed visible set. Fail-closed and deliberate; see `delete_node`. A
+    decision's events are its assignee's, deleted or not, an owner's rank
+    notwithstanding (`deps._event_visibility_clauses`).
     """
     page = max(1, page)
     page_size = max(1, min(page_size, EVENT_LIST_MAX_PAGE_SIZE))
@@ -271,11 +273,7 @@ def list_events(request: Request,
 
         # THE ACCESS FILTER — one more clause on the SAME list, so it is part
         # of the WHERE that `total` counts, not a pass over the page.
-        visible_ids = _visible_node_ids(s)
-        if visible_ids is not None:
-            clauses.append(or_(Event.node_id.is_(None), Event.node_id.in_(visible_ids)))
-            clauses.append(or_(Event.related_node_id.is_(None),
-                               Event.related_node_id.in_(visible_ids)))
+        clauses += _event_visibility_clauses(s)
 
         total = s.scalar(select(func.count()).select_from(Event).where(*clauses)) or 0
         rows = s.scalars(

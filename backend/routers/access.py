@@ -18,7 +18,11 @@ import github_link  # GitHub OAuth identity + repo-access invitations (secrets a
 import rbac         # project RBAC (ADR 0041): groups and role bindings, below
 from models_graph import Edge as GraphEdge, Node as GraphNode
 from db import session
+from node_types import DECISION_TYPE
 from deps import (
+    _asking_as,
+    _hidden_decision_ids,
+    _visible_by_project,
     _visible_node_ids,
     _guard_node_access,
     _require_owner,
@@ -44,6 +48,19 @@ class AccessWrite(BaseModel):
     visibility: str | None = None
     grants: list[str] | None = None
     csrf_token: str | None = None
+
+
+def _decision_access_refusal(s, node_id: str) -> JSONResponse | None:
+    """400 for a decision the caller can see: who reads one is its assignee, so a mark,
+    a grant or a role on it would change nothing. One they cannot see is a 404 before
+    this."""
+    if s.get(GraphNode, node_id).type != DECISION_TYPE:
+        return None
+    return JSONResponse(
+        {"error": "decision_access_fixed",
+         "detail": "a decision is readable by its assignee and their agents only; to let somebody "
+                   "else answer it, make them its assignee"},
+        status_code=400)
 
 
 @router.get("/api/people")
@@ -95,17 +112,13 @@ def list_people(For: str | None = Query(None, alias="for")) -> JSONResponse:
             # candidate installed as the principal — the honest way to reuse
             # the resolver rather than reimplementing its ALL-over-parents,
             # fail-closed rule a second time and having the two drift.
+            #
+            # The project's rule alone: a decision is readable only by its present
+            # assignee, and the picker is where it is handed to somebody else.
             keep = []
             for u in rows:
-                probe = auth.Principal(
-                    kind="probe", user_id=u.id, subject=u.subject, role=u.role,
-                    is_service=False, must_change_password=False,
-                )
-                tok = auth.current_principal.set(probe)
-                try:
-                    vis = _visible_node_ids(s)
-                finally:
-                    auth.current_principal.reset(tok)
+                with _asking_as(u):
+                    vis = _visible_by_project(s)
                 if vis is None or For in vis:
                     keep.append(u)
             rows = keep
@@ -192,6 +205,8 @@ def get_access() -> JSONResponse:
         nodes = []
         for n in s.scalars(select(GraphNode).order_by(GraphNode.id)).all():
             known.add(n.id)
+            if n.type == DECISION_TYPE:
+                continue                   # its reader is its assignee; nothing to administer
             if n.id in marked:
                 pass                       # an existing mark is always administrable
             elif fam_of.get(n.type) == "workitem":
@@ -243,8 +258,11 @@ def put_access(node_id: str, body: AccessWrite, request: Request) -> JSONRespons
     ip, ua = auth._client_ip(request), auth._user_agent(request)
 
     with session() as s:
-        if s.get(GraphNode, node_id) is None:
+        if s.get(GraphNode, node_id) is None or node_id in _hidden_decision_ids(s):
             return JSONResponse({"error": f"unknown node {node_id!r}"}, status_code=404)
+        refused = _decision_access_refusal(s, node_id)
+        if refused is not None:
+            return refused
 
         # Read the BEFORE state now, while it is still the before state. Both
         # branches below mutate in place, so a comparison taken afterwards
@@ -683,7 +701,8 @@ def _is_instance_admin(principal) -> bool:
     through the visibility resolver, so reading the content still takes a role
     or a grant, and binding oneself to get one is audited (`project_role_bound`).
     With RBAC off, or with the implicit-owner default, the owner already sees
-    every node and the exception changes nothing."""
+    every node and the exception changes nothing. It never covers a decision, whose
+    only reader is its assignee: neither route lists or binds one."""
     return principal is not None and principal.kind == "session" and principal.is_owner
 
 
@@ -731,6 +750,8 @@ def list_projects() -> JSONResponse:
         visible = None if _is_instance_admin(principal) else _visible_node_ids(s)
         if visible is not None:
             pids &= visible
+        # Never a decision, not even to the instance admin: see `_is_instance_admin`.
+        pids -= set(s.scalars(select(GraphNode.id).where(GraphNode.type == DECISION_TYPE)).all())
         B = models_auth.ProjectRoleBinding
         bound = set(s.scalars(select(B.project_id)).all())
         fam_of = {nt.id: nt.family for nt in s.scalars(select(models_graph.NodeType)).all()}
@@ -784,8 +805,11 @@ def put_project_bindings(project_id: str, body: ProjectBindings, request: Reques
     principal = auth.current_principal.get()
     audit = _audit(request)
     with session() as s:
-        if s.get(GraphNode, project_id) is None:
+        if s.get(GraphNode, project_id) is None or project_id in _hidden_decision_ids(s):
             return JSONResponse({"error": f"unknown node {project_id!r}"}, status_code=404)
+        refused = _decision_access_refusal(s, project_id)
+        if refused is not None:
+            return refused
         is_project = project_id in rbac.project_ids(rbac.project_map(s))
         # The instance admin binds on any project ROOT it cannot see (ADR 0041
         # §8, `_is_instance_admin`); any other node, and any other caller, keeps
