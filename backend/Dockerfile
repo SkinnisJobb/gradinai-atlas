@@ -102,15 +102,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # refuses ("unrecognized configuration parameter"): with --exit-on-error no 17-made backup
 # restored into atlas-postgres, so every `backup run` on the OSS stack failed its own
 # verification (found by install smoke leg 8d, the first CI run of it there). pg_dump and
-# pg_restore are therefore copied from the SAME pinned image atlas-postgres is built from
-# (deploy/postgres/pgvector.Dockerfile), with their shared libraries from Debian (libpq5 is
+# pg_restore are therefore copied from the SAME pinned image atlas-postgres is built on
+# (the last FROM of deploy/postgres/pgvector.Dockerfile), with their shared libraries from Debian (libpq5 is
 # ABI-stable across majors). The image is a named stage, `pgclient`, on a FROM line, and not a
 # `COPY --from=<image>`: Dependabot's docker ecosystem (which watches /backend and
 # /deploy/postgres, one grouped PR) updates FROM lines and does not parse COPY --from. Keep the
 # two references equal; verify_crunch_backup.py §A fails a change that moves only one.
 # /var/lib/atlas/backups exists in the image, group 0 and group-writable, so a named volume
 # mounted there starts with that ownership and any UID in group 0 can write it.
-FROM pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8 AS pgclient
+FROM postgres:16-trixie@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 AS pgclient
 
 FROM hardened AS backup
 USER 0
