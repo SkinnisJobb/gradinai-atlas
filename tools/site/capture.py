@@ -89,6 +89,7 @@ class Shot:
     note: str = ""
     extra: dict = field(default_factory=dict)
     viewport: dict | None = None    # this shot's window, where VIEWPORT is too narrow for it
+    scale: float = SCALE            # device pixels per CSS px
     hide: tuple[str, ...] = ()      # overlays kept out of frame (visibility: hidden, layout kept)
     pad: int | None = None          # crop to the focal box plus this padding, not the whole region
     top: bool = False               # the frame starts just above the focal, not centred on it
@@ -120,7 +121,7 @@ SHOTS = [
          viewport={"width": 1060, "height": 760}, phone="narrow",
          note="the Atlas system node and its six parts, before any work exists"),
     Shot("backlog-view", "work", "focus=atlas",
-         {"board.on": True, "work.view": "backlog", "work.epic": "{backlog-view}", "pane.board": 880},
+         {"board.on": True, "work.view": "backlog", "work.epic": "{backlog-view}", "pane.board": 920},
          "#paneBoard", [("#paneBoard .backlog .brow", 8)], focal="#paneBoard .backlog .brow.type-epic",
          # At 390 px the rows have no room left for the names: the wide page's list instead.
          phone_focal="#paneBoard .backlog", phone_prefs={"pane.board": 660}, phone_pad=4,
@@ -130,8 +131,8 @@ SHOTS = [
          "#panePanel", [("#panePanel .events .event", 4), ("#panePanel .events .ev-behalf", 1)],
          focal="#panePanel .events .ev-behalf",
          # At 390 px the tab bar scrolls sideways and cuts "Docs": the wide page's tab bar
-         # and history list instead, whole, scaled down.
-         phone_focal="#panePanel .ptabs | #panePanel .events",
+         # and the five newest entries instead, whole, scaled down.
+         phone_focal="#panePanel .ptabs | #panePanel .events .event >> nth=4",
          ratio=PANEL, note="entries by Alex and by alex-claude, on behalf of Alex; panel 520 px"),
     Shot("proposal-overview", "work", "focus=atlas&node={proposal-overview}",
          {"panel.tab": "overview", "pane.panel": 520},
@@ -141,10 +142,10 @@ SHOTS = [
                         ("#panePanel .proposal .pactions button.primary", 1)],
          focal="#panePanel .proposal",
          ratio=PANEL, note="a pending acceptance proposal: removed/added diff, Approve and Reject"),
-    # From the question (the panel's head) to the answer box and its button: 680 x 850, in a
+    # From the question (the panel's head) to the answer box and its button: 690 x 862, in a
     # window tall enough for it.
     Shot("decision-item", "work", "focus=atlas&node={decision-item}",
-         {"panel.tab": "overview", "pane.panel": 680},
+         {"panel.tab": "overview", "pane.panel": 690},
          "#panePanel", [("#panePanel .dec-options > li", 3), ("#panePanel .dec-options .ichip", 1),
                         ("#panePanel .editform textarea.edit-ta", 1),
                         ("#panePanel .editform .pactions button.primary", 1)],
@@ -159,7 +160,8 @@ SHOTS = [
          None, [("#paneGraph svg.graph g.node.selected", 1), ("#paneBoard .kanban .wcard", 20),
                 ("#paneBoard .kanban .lane-head.epic", 3)],
          focal="#paneBoard .kanban .wcard.st-blocked",
-         viewport={"width": 1760, "height": 1100},
+         # 2640 px wide is more than the page ever shows it at, and keeps the file small.
+         viewport={"width": 1760, "height": 1100}, scale=1.5,
          # The whole window is unreadable at 390 px: two columns of two lanes instead.
          phone_focal="#paneBoard .kanban .col-head.st-pending | "
                      "#paneBoard .kanban .col-head.st-in_progress | "
@@ -224,7 +226,7 @@ def dry_run(phases: list[str], targets: dict[str, str]) -> int:
         for sel, n in s.waits:
             print(f"  wait    {n}+ visible  {sel}")
         ends = "|".join(x for _, x in THEMES if x)
-        print(f"  writes  {s.slug}[{ends}].png ({s.ratio[0]}:{s.ratio[1]}, the largest that fits the region, @{SCALE}x), "
+        print(f"  writes  {s.slug}[{ends}].png ({s.ratio[0]}:{s.ratio[1]}, the largest that fits the region, @{s.scale}x), "
               f"{s.slug}-390[{ends}].png ({PHONE[0]}:{PHONE[1]}, {PHONE_W}x{PHONE_H} css), "
               f"dom-text/{s.slug}[{ends}].txt")
     return 0
@@ -469,7 +471,7 @@ def _open(browser, ctxs: list, cookies, smoke, s: Shot, targets: dict[str, str],
     """A fresh context at `vp` with only the session cookie and this shot's prefs, on the
     board, waited and settled: what the shot shows, with nothing hovered or focused."""
     ctx = browser.new_context(
-        viewport=vp, device_scale_factor=SCALE, color_scheme=theme,
+        viewport=vp, device_scale_factor=s.scale, color_scheme=theme,
         reduced_motion="reduce", locale="en-US", timezone_id="UTC",
         storage_state={"cookies": cookies, "origins": []})
     ctxs.append(ctx)

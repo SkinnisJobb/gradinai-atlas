@@ -39,7 +39,7 @@ included:
 | `backlog-view` | work | work board pane | Backlog view narrowed to the "Hybrid search" epic |
 | `history-tab` | work | node panel, 520 px | History of a task: rows by Alex and by alex-claude "on behalf of Alex" |
 | `proposal-overview` | work | node panel, 520 px | Overview of a story with alex-claude's pending acceptance proposal |
-| `decision-item` | work | node panel, 680 px | Overview of an open decision that waits for Alex: the question, three options with one recommended and why, and the answer box |
+| `decision-item` | work | node panel, 690 px | Overview of an open decision that waits for Alex: the question, three options with one recommended and why, and the answer box |
 | `board-whole` | work | whole window | graph with `atlas-backend` selected, Board view with three epic lanes, node panel collapsed to its bar |
 | `my-tasks` | work | dashboard pane, default width | My tasks with seven rows, one in progress at the top |
 | `docs-tab` | work | node panel, 640 px | a seed node's document with a rendered Mermaid diagram |
@@ -50,7 +50,7 @@ sized to the landing page's fixed frames:
 
 | Crop | Frame | Size |
 |---|---|---|
-| `<slug>.png`, wide shots (`backlog-view`, `board-whole`, `my-tasks`, `fresh-seed-graph`) | 16:10 | the largest 16:10 rectangle in the region; `board-whole` is the whole 1760 x 1100 window |
+| `<slug>.png`, wide shots (`backlog-view`, `board-whole`, `my-tasks`, `fresh-seed-graph`) | 16:10 | the largest 16:10 rectangle in the region; `board-whole` is the whole 1760 x 1100 window, at 1.5x |
 | `<slug>.png`, panel shots (`history-tab`, `proposal-overview`, `decision-item`, `docs-tab`) | 4:5 | as wide as the panel, or as the window's height allows |
 | `<slug>-390.png`, every slug | 3:4 | 390 x 520 CSS px |
 | `<slug>-dark.png`, `<slug>-390-dark.png` | as above | the same two frames, dark theme |
