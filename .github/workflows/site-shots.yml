@@ -9,12 +9,14 @@
 #   accounts    tools/site/demo_work.py accounts: the person "Alex" (owner) and the agent
 #               alex-claude linked to Alex, by atlas-admin, as install-smoke's leg 3
 #   seed shot   tools/site/capture.py --phase seed: fresh-seed-graph, BEFORE any work exists
-#   demo work   tools/site/demo_work.py work: epics, stories, tasks, a proposal, comments,
-#               history by both, through the API
-#   work shots  tools/site/capture.py --phase work: the other six slugs
+#   demo work   tools/site/demo_work.py work: epics, stories, tasks, a decision, a proposal,
+#               comments, history by both, through the API
+#   work shots  tools/site/capture.py --phase work: the other seven slugs
+#   compress    pngquant, 256 colours at a quality floor; a picture it cannot keep is left as is
 #   scrub       tools/scrub/scan.py, enforce, over demo_work.py, capture.py and the page text
 #               captured with each shot; a finding fails the run and nothing is uploaded
-#   upload      the `site-shots` artifact: shots/<slug>.png and shots/<slug>-390.png
+#   upload      the `site-shots` artifact: shots/<slug>.png and shots/<slug>-390.png, and each
+#               again with -dark before .png
 #
 # Manual only. tools/site/README.md says how to trigger it and what to do with the artifact
 # (the PNGs are reviewed, then committed into frontend/landing-v2/img/shots/ by hand).
@@ -70,7 +72,22 @@ jobs:
           rm -rf "$RUNNER_TEMP/site-shots"; mkdir -p "$RUNNER_TEMP/site-shots"
           pip install -r mcp/requirements.txt -r tests/requirements.txt
           python -m playwright install --with-deps chromium
-          sudo apt-get install -y --no-install-recommends libnss3-tools >/dev/null
+          sudo apt-get install -y --no-install-recommends libnss3-tools pngquant fonts-inter >/dev/null
+          # The board asks for the viewer's own UI font (system-ui). A bare runner has only
+          # DejaVu, which no viewer sees; Inter stands in for the common system fonts.
+          mkdir -p "$HOME/.config/fontconfig"
+          cat > "$HOME/.config/fontconfig/fonts.conf" <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <match target="pattern"><test name="family"><string>system-ui</string></test>
+              <edit name="family" mode="prepend" binding="strong"><string>Inter</string></edit></match>
+            <match target="pattern"><test name="family"><string>sans-serif</string></test>
+              <edit name="family" mode="prepend" binding="strong"><string>Inter</string></edit></match>
+          </fontconfig>
+          XML
+          fc-cache -f
+          for f in system-ui sans-serif; do fc-match "$f"; fc-match "$f" | grep -q Inter; done
           # A self-hosted runner keeps /etc/hosts between runs: add the name once.
           grep -q "[[:space:]]$SMOKE_HOST\$" /etc/hosts || echo "127.0.0.1 $SMOKE_HOST" | sudo tee -a /etc/hosts
           python tools/site/demo_work.py --dry-run
@@ -126,13 +143,25 @@ jobs:
         timeout-minutes: 5
         run: python tools/site/capture.py --phase seed --out "$SHOTS"
 
-      - name: "demo work: epics, stories, tasks, a proposal, comments, history by both"
+      - name: "demo work: epics, stories, tasks, a decision, a proposal, comments, history by both"
         timeout-minutes: 5
         run: python tools/site/demo_work.py work --out "$SMOKE_DIR/demo-ids.json"
 
-      - name: "work shots: backlog-view, history-tab, proposal-overview, board-whole, my-tasks, docs-tab"
+      - name: "work shots: backlog-view, history-tab, proposal-overview, decision-item, board-whole, my-tasks, docs-tab"
         timeout-minutes: 10
         run: python tools/site/capture.py --phase work --ids "$SMOKE_DIR/demo-ids.json" --out "$SHOTS"
+
+      # pngquant exits 98 (would be larger) or 99 (below the quality floor) for a picture it
+      # leaves untouched; anything else is a failure.
+      - name: compress the shots
+        run: |
+          set -euo pipefail
+          for f in "$SHOTS"/*.png; do
+            before=$(stat -c %s "$f"); rc=0
+            pngquant --force --skip-if-larger --quality=90-100 --speed 1 --strip --ext .png 256 "$f" || rc=$?
+            case "$rc" in 0|98|99) ;; *) exit "$rc" ;; esac
+            echo "$(basename "$f"): $before -> $(stat -c %s "$f") (pngquant $rc)"
+          done
 
       - name: materialise the scrub denylist from its secret
         id: denylist
